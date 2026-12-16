@@ -1,0 +1,61 @@
+:root { --accent: #d97757; --s: .6667; }
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+#actor { position: absolute; left: 36px; top: 48px; width: 48px; height: 33px; opacity: 0; transform-origin: 0 0;
+  transform: scale(var(--s)); transition: opacity .2s, transform .45s cubic-bezier(.3, 1.35, .5, 1); }
+#actor.on { opacity: 1; }
+#actor svg { position: absolute; overflow: visible; pointer-events: none; }
+#hit { position: absolute; inset: -2px; cursor: grab; }
+#actor.drag #hit { cursor: grabbing; }
+#sprite { left: 0; top: 0; shape-rendering: crispEdges; }
+.acc { fill: var(--accent); }
+#actor.sleep .acc { fill: #6b6b70; }
+.legB { opacity: 0; }
+#actor.walk .legA { animation: la .34s steps(1) infinite; }
+#actor.walk .legB { animation: lb .34s steps(1) infinite; }
+@keyframes la { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes lb { 0% { opacity: 0; } 50% { opacity: 1; } }
+#actor.air .legA { opacity: 0; }
+#actor.air .legB { opacity: 1; }
+#actor.blink .eye4 { display: none; }
+#actor.bop #sprite { animation: bop .5s steps(1) infinite; }
+@keyframes bop { 0% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+#actor #chute { left: -6px; top: -24px; display: none; transform-origin: 50% 100%; animation: sway 2.4s ease-in-out infinite alternate; }
+#actor[data-mode=chute] #chute { display: block; }
+@keyframes sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+#actor #jet { left: -6px; top: 0; display: none; shape-rendering: crispEdges; }
+#actor[data-mode=rocket] #jet { display: block; }
+.f1 { animation: pa .1s steps(1) infinite; } .f2 { animation: pb .1s steps(1) infinite; }
+@keyframes pa { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes pb { 0% { opacity: 0; } 50% { opacity: 1; } }
+#actor.shake #sprite { animation: shake .08s steps(1) infinite; }
+@keyframes shake { 0% { transform: translateX(-1px); } 50% { transform: translateX(1px); } }
+
+/* floating coloured music notes around the mascot */
+#notes .note { position: absolute; opacity: 0; shape-rendering: crispEdges; pointer-events: none; }
+#notes .note .nh { position: absolute; inset: 0; width: 100%; height: 100%; left: 0; top: 0; }
+#notes .note .nh.top { clip-path: polygon(0 0, 100% 0, 100% 35%, 0 70%); }
+#notes .note .nh.bot { clip-path: polygon(0 70%, 100% 35%, 100% 100%, 0 100%); }
+#notes .note.cut .nh { transition: transform .38s ease-out, opacity .38s; }
+#notes .note.cut .nh.top { transform: translate(-5px, -5px) rotate(-18deg); opacity: 0; }
+#notes .note.cut .nh.bot { transform: translate(5px, 6px) rotate(16deg); opacity: 0; }
+#notes .note .cutline { position: absolute; left: -3px; top: 50%; width: 18px; height: 1.5px; background: #fff;
+  box-shadow: 0 0 4px #fff; opacity: 0; transform-origin: 50% 50%; transform: rotate(-26deg) scaleX(0); }
+#notes .note.cut .cutline { animation: slashLine .32s ease-out forwards; }
+@keyframes slashLine {
+  0% { opacity: 0; transform: rotate(-26deg) scaleX(0); }
+  25% { opacity: 1; transform: rotate(-26deg) scaleX(1.1); }
+  100% { opacity: 0; transform: rotate(-26deg) scaleX(1.3); }
+}
+.n1 { left: -14px; top: 8px; }  .n2 { left: 52px; top: 2px; }  .n3 { left: -8px; top: -10px; }
+.n4 { left: 48px; top: -12px; } .n5 { left: 20px; top: -17px; }
+#notes .note.go { animation: noteUp 1.8s steps(10) 1 forwards; }
+.n1 { --dx: -5px; } .n2 { --dx: 6px; } .n3 { --dx: -4px; } .n4 { --dx: 5px; } .n5 { --dx: 2px; }
+@keyframes noteUp { 0% { opacity: 0; transform: translate(0, 5px); } 18% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx, 0), -13px); } }
+#actor[data-mode=chute] #notes, #actor[data-mode=rocket] #notes { display: none; }
+#samurai { position: absolute; left: 4px; top: -10px; width: 42px; height: 47.25px; display: none;
+  background: url("assets/samurai.png") 0 0 / 336px 189px no-repeat;
+  image-rendering: pixelated; pointer-events: none; transform-origin: 50% 50%; }
+#actor[data-char=samurai] #sprite, #actor[data-char=samurai] #chute, #actor[data-char=samurai] #jet { display: none; }
+#actor[data-char=samurai] #samurai { display: block; }
+#actor[data-char=samurai][data-dir="-1"] #samurai { transform: scaleX(-1); }

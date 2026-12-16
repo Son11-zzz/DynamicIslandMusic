@@ -1,0 +1,69 @@
+{
+  "name": "xs",
+  "version": "2.0.0",
+  "productName": "Xs",
+  "description": "Xs - Dynamic Island style music widget for Windows (YouTube, Spotify, ...)",
+  "author": "Xs",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "demo": "set ISLAND_DEMO=1&& electron .",
+    "build:media": "powershell -NoProfile -ExecutionPolicy Bypass -File build-media.ps1",
+    "dist": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.local.xs",
+    "productName": "Xs",
+    "copyright": "Xs",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "*.js",
+      "*.html",
+      "*.css",
+      "media.exe",
+      "assets/*.ico",
+      "assets/*.png",
+      "!build-media.ps1",
+      "!media.cs",
+      "!dynamic-island/**",
+      "!dist/**",
+      "!assets/make-icon.js"
+    ],
+    "asarUnpack": [
+      "media.exe"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/xs.ico",
+      "artifactName": "Xs-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Xs-Portable-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Xs",
+      "installerIcon": "assets/xs.ico",
+      "uninstallerIcon": "assets/xs.ico",
+      "runAfterFinish": true
+    },
+    "electronLanguages": [
+      "vi",
+      "en-US"
+    ]
+  }
+}

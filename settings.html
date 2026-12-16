@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'">
+<title>Cài đặt Xs</title>
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<header><img src="assets/icon.png" alt=""><div><h1>Xs</h1><small id="ver"></small></div></header>
+
+<section>
+  <h2>Giao diện</h2>
+  <div class="row"><label>Chủ đề</label>
+    <div class="seg" id="theme">
+      <button data-v="dark">Tối</button><button data-v="light">Sáng</button><button data-v="accent">Theo màu ảnh bìa</button>
+    </div>
+  </div>
+  <div class="row"><label for="scale">Kích thước <b id="scaleVal"></b></label>
+    <input type="range" id="scale" min="0.7" max="1.5" step="0.05">
+  </div>
+  <div class="row"><label for="mascot">Nhân vật pixel</label><input type="checkbox" id="mascot" class="sw"></div>
+  <div class="row"><label>Loại nhân vật</label>
+    <div class="seg" id="mascotType">
+      <button data-v="claude">Claude</button><button data-v="samurai">Kiếm khách</button>
+    </div>
+  </div>
+  <div class="row"><label for="mascotScale">Kích thước nhân vật <b id="mascotScaleVal"></b></label>
+    <input type="range" id="mascotScale" min="0.5" max="1.5" step="0.05">
+  </div>
+  <div class="row"><label for="lyrics">Hiện lời bài hát <span class="hint">(lrclib.net, khi mở rộng đảo)</span></label><input type="checkbox" id="lyrics" class="sw"></div>
+  <div class="row"><label for="alwaysShow">Luôn hiện viên thuốc khi không có nhạc</label><input type="checkbox" id="alwaysShow" class="sw"></div>
+</section>
+
+<section>
+  <h2>Vị trí</h2>
+  <div class="row"><label for="display">Màn hình</label><select id="display"></select></div>
+  <div class="row"><label>Vị trí đảo</label><button id="resetPos" class="btn">Đặt lại giữa mép trên</button></div>
+  <p class="hint">Mẹo: kéo đảo bằng chuột để đổi vị trí hoặc kéo sang màn hình khác.</p>
+</section>
+
+<section>
+  <h2>Hệ thống</h2>
+  <div class="row"><label for="autostart">Khởi động cùng Windows</label><input type="checkbox" id="autostart" class="sw"></div>
+  <p class="hint">Phím tắt: Ctrl+Alt+Space (phát/dừng) · Ctrl+Alt+→ / ← (bài tiếp/trước) · Ctrl+Alt+L (thích)</p>
+</section>
+
+<section>
+  <h2>Bài đã thích <span id="favCount" class="hint"></span></h2>
+  <ul id="favs"></ul>
+  <p id="favEmpty" class="hint">Chưa có bài nào. Bấm ♥ trên đảo khi mở rộng để lưu bài đang phát.</p>
+</section>
+<script src="settings.js"></script>
+</body>
+</html>
