@@ -17,16 +17,19 @@ app.commandLine.appendSwitch('disable-spell-checking');
 app.commandLine.appendSwitch('renderer-process-limit', '1');
 app.setAppUserModelId('com.local.xs');
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }   // second launch: hand over to the running instance and stop here
 
 // asar-safe path for files that must exist on disk (media.exe is unpacked by electron-builder)
 const unpacked = p => path.join(__dirname.replace('app.asar', 'app.asar.unpacked'), p);
 const ICON = path.join(__dirname, 'assets', 'xs.ico');
 
 // ---------- geometry (CSS px at scale 1; everything is multiplied by settings.scale) ----------
-const G = { W: 440, H: 230, TOP: 6, CMP_W: 232, CMP_H: 34, EXP_W: 384, EXP_H: 208 };
+const G = { W: 440, H: 230, TOP: 6, PAD_X: 12, CMP_W: 232, CMP_H: 34, PEEK_W: 356, PEEK_H: 68, EXP_W: 384, EXP_H: 208 };
+const PRESETS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'];
+const PRESET_LABELS = { 'top-left': 'Góc trái trên', 'top-center': 'Giữa trên', 'top-right': 'Góc phải trên', 'bottom-left': 'Góc trái dưới', 'bottom-center': 'Giữa dưới', 'bottom-right': 'Góc phải dưới' };
 let win, tray, helper, quitting = false, mascot, settingsWin = null;
 const island = { state: 'hidden', playing: false, accent: '#d97757' };
+let anchor = { x: 'center', y: 'top' };
 const toIsland = (ch, p) => { if (win && !win.isDestroyed()) win.webContents.send(ch, p); };
 const createMascot = require('./mascot-main');
 const lyrics = require('./lyrics');
@@ -34,21 +37,27 @@ let last = null, cachedArt = '', buf = '';
 
 // ---------- settings ----------
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-const DEFAULTS = { alwaysShow: false, theme: 'dark', scale: 1, mascot: true, mascotType: 'samurai', mascotScale: 1, lyrics: true, display: 'primary', islandPos: undefined, favorites: [] };
+const DEFAULTS = { alwaysShow: false, theme: 'dark', scale: 1, mascot: true, mascotType: 'samurai', mascotScale: 1, lyrics: true, display: 'primary', islandPreset: 'top-center', islandPos: undefined, favorites: [], bg: '' };
 let settings = { ...DEFAULTS };
 function loadSettings() { try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch {} }
-function saveSettings() { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings)); } catch {} }
+function saveSettings() {             // atomic: write a temp file then rename, so a crash can't corrupt settings/favourites
+  const f = settingsFile(), tmp = f + '.tmp';
+  try { fs.writeFileSync(tmp, JSON.stringify(settings)); fs.renameSync(tmp, f); } catch {}
+}
 const S = () => Math.min(1.5, Math.max(0.7, +settings.scale || 1));
 const W = () => Math.round(G.W * S()), H = () => Math.round(G.H * S());
-const publicSettings = () => ({ alwaysShow: settings.alwaysShow, theme: settings.theme, scale: S(), lyrics: settings.lyrics });
+const BG_DIR = path.join(__dirname, 'assets', 'backgrounds');
+const listBackgrounds = () => { try { return fs.readdirSync(BG_DIR).filter(f => /\.(svg|png|jpe?g|webp|gif|webm|mp4)$/i.test(f)).sort((a, b) => a.localeCompare(b)); } catch { return []; } };
+const bgValue = () => (settings.bg && listBackgrounds().includes(settings.bg)) ? settings.bg : '';
+const publicSettings = () => ({ bg: bgValue(), alwaysShow: settings.alwaysShow, theme: settings.theme, scale: S(), lyrics: settings.lyrics, anchorX: anchor.x, anchorY: anchor.y });
 
 // ---------- displays ----------
 const displayById = id => screen.getAllDisplays().find(d => String(d.id) === String(id));
 function targetDisplay() { return (settings.display !== 'primary' && displayById(settings.display)) || screen.getPrimaryDisplay(); }
 function currentDisplay() {
   if (!win || win.isDestroyed()) return targetDisplay();
-  const b = win.getBounds();
-  return screen.getDisplayNearestPoint({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + G.TOP * S() + 10) });
+  const r = islandRect();
+  return screen.getDisplayNearestPoint({ x: Math.round(r.left + r.w / 2), y: Math.round(r.top + r.h / 2) });
 }
 function displayLabel(d, i) {
   const prim = d.id === screen.getPrimaryDisplay().id ? ' (chính)' : '';
@@ -56,30 +65,63 @@ function displayLabel(d, i) {
 }
 
 // ---------- island geometry ----------
-const islandW = () => (island.state === 'expanded' ? G.EXP_W : G.CMP_W) * S();
+function islandSize(st = island.state) {
+  const s = S();
+  if (st === 'expanded') return { w: G.EXP_W * s, h: G.EXP_H * s };
+  if (st === 'peek') return { w: G.PEEK_W * s, h: G.PEEK_H * s };
+  return { w: G.CMP_W * s, h: G.CMP_H * s };
+}
+function islandOffset(st = island.state, ax = anchor.x, ay = anchor.y) {
+  const s = S(), { w, h } = islandSize(st);
+  const ox = ax === 'left' ? G.PAD_X * s : ax === 'right' ? W() - G.PAD_X * s - w : (W() - w) / 2;
+  const oy = ay === 'bottom' ? H() - G.TOP * s - h : G.TOP * s;
+  return { ox, oy, w, h };
+}
 function islandRect() {               // screen rect of the visible island (used by the mascot and auto-collapse)
-  const wb = win.getBounds(), s = S(), ex = island.state === 'expanded';
-  const w = (ex ? G.EXP_W : G.CMP_W) * s, h = (ex ? G.EXP_H : G.CMP_H) * s;
-  const left = wb.x + (wb.width - w) / 2, top = wb.y + G.TOP * s;
+  const wb = win.getBounds(), { ox, oy, w, h } = islandOffset();
+  const left = wb.x + ox, top = wb.y + oy;
   return { left, top, w, h, right: left + w, bottom: top + h };
 }
-function clampPos(x, y, d) {
-  d = d || screen.getDisplayNearestPoint({ x: Math.round(x + W() / 2), y: Math.round(y + 10) });
-  const b = d.bounds, side = (W() - islandW()) / 2;               // transparent margin around the island inside the window
+function clampPos(x, y, d, ax = anchor.x, ay = anchor.y) {
+  d = d || screen.getDisplayNearestPoint({ x: Math.round(x + W() / 2), y: Math.round(y + H() / 2) });
+  const b = d.bounds, { ox, oy, w, h } = islandOffset(island.state, ax, ay);
   return {
-    x: Math.round(Math.min(b.x + b.width - W() + side - 6, Math.max(b.x - side + 6, x))),
-    y: Math.round(Math.min(b.y + b.height * 0.45, Math.max(b.y, y)))
+    x: Math.round(Math.min(b.x + b.width - 6 - ox - w, Math.max(b.x + 6 - ox, x))),
+    y: Math.round(Math.min(b.y + b.height - oy - h, Math.max(b.y - oy, y)))
   };
 }
-const centreTop = d => ({ x: Math.round(d.bounds.x + (d.bounds.width - W()) / 2), y: d.bounds.y });
+function presetPos(preset, d) {
+  const wa = d.workArea, [ay, ax] = preset.split('-');
+  const x = ax === 'left' ? wa.x : ax === 'right' ? wa.x + wa.width - W() : Math.round(wa.x + (wa.width - W()) / 2);
+  const y = ay === 'bottom' ? wa.y + wa.height - H() : wa.y;
+  return { x, y, ax, ay };
+}
 function setPos(p) { win.setBounds({ x: p.x, y: p.y, width: W(), height: H() }); }
 function place() {
   if (!win || win.isDestroyed()) return;
   const d = targetDisplay(), pos = settings.islandPos;
-  const inside = pos && screen.getDisplayNearestPoint({ x: pos.x + Math.round(W() / 2), y: pos.y + 10 }).id === d.id;
-  setPos(inside ? clampPos(pos.x, pos.y, d) : centreTop(d));
+  if (settings.islandPreset && settings.islandPreset !== 'custom' && PRESETS.includes(settings.islandPreset)) {
+    const p = presetPos(settings.islandPreset, d);
+    anchor = { x: p.ax, y: p.ay };
+    setPos(p);
+    toIsland('settings', publicSettings());
+    return;
+  }
+  const inside = pos && screen.getDisplayNearestPoint({ x: pos.x + Math.round(W() / 2), y: pos.y + Math.round(H() / 2) }).id === d.id;
+  if (inside) {
+    anchor = { x: pos.ax || 'center', y: pos.ay || 'top' };
+    setPos(clampPos(pos.x, pos.y, d, anchor.x, anchor.y));
+  } else {
+    const p = presetPos('top-center', d);
+    anchor = { x: p.ax, y: p.ay };
+    setPos(p);
+  }
+  toIsland('settings', publicSettings());
 }
-function moveToDisplay(id) { settings.display = id; settings.islandPos = undefined; saveSettings(); place(); if (mascot) mascot.recall(true); }
+function moveToDisplay(id) {
+  if (!settings.islandPreset || settings.islandPreset === 'custom') settings.islandPreset = 'top-center';
+  settings.display = id; settings.islandPos = undefined; saveSettings(); place(); if (mascot) mascot.recall(true);
+}
 
 let idrag = null;
 function moveIsland() {
@@ -91,14 +133,26 @@ function moveIsland() {
 function endIslandDrag() {
   if (!idrag) return;
   clearInterval(idrag.t); idrag = null;
-  const d = currentDisplay(), b = d.bounds, cur = win.getBounds(), ct = centreTop(d);
-  let { x, y } = cur;
-  if (y - b.y < 26 * S()) y = b.y;                                // snap to the very top edge
-  if (Math.abs(x - ct.x) < 30) x = ct.x;                          // snap to the centre
-  const p = clampPos(x, y, d);
+  const d = currentDisplay(), wa = d.workArea, b = d.bounds, r = islandRect(), s = S();
+  let left = r.left, top = r.top;
+  const snap = 22 * s, padX = G.PAD_X * s, padY = G.TOP * s;
+  if (Math.abs(left - (wa.x + padX)) < snap) left = wa.x + padX;
+  else if (Math.abs((left + r.w) - (wa.x + wa.width - padX)) < snap) left = wa.x + wa.width - padX - r.w;
+  else if (Math.abs((left + r.w / 2) - (wa.x + wa.width / 2)) < snap) left = wa.x + (wa.width - r.w) / 2;
+  if (Math.abs(top - (wa.y + padY)) < snap) top = wa.y + padY;
+  else if (Math.abs((top + r.h) - (wa.y + wa.height - padY)) < snap) top = wa.y + wa.height - padY - r.h;
+
+  const cx = left + r.w / 2, halfExp = G.EXP_W * s / 2 + 12;
+  const newAx = cx < b.x + halfExp ? 'left' : cx > b.x + b.width - halfExp ? 'right' : 'center';
+  const newAy = (top + G.EXP_H * s + padY > b.y + b.height) ? 'bottom' : 'top';
+  const off = islandOffset(island.state, newAx, newAy);
+  const p = clampPos(left - off.ox, top - off.oy, d, newAx, newAy);
+  anchor = { x: newAx, y: newAy };
   setPos(p);
+  toIsland('settings', publicSettings());
   settings.display = d.id === screen.getPrimaryDisplay().id ? 'primary' : d.id;
-  settings.islandPos = (p.x === ct.x && p.y === ct.y) ? undefined : { x: p.x, y: p.y };
+  settings.islandPreset = 'custom';
+  settings.islandPos = { x: p.x, y: p.y, ax: newAx, ay: newAy };
   saveSettings(); pushSettingsWin();
 }
 ipcMain.on('island-drag-start', () => {
@@ -131,7 +185,7 @@ function createWindow() {
     width: W(), height: H(), frame: false, transparent: true, resizable: false, movable: false,
     skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false,
     icon: ICON,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, spellcheck: false, backgroundThrottling: true, devTools: false }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: true, devTools: false }
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true);
@@ -178,9 +232,20 @@ async function fetchLyrics(m) {
 }
 
 // ---------- media helper (media.exe: SMTC + Core Audio) ----------
+let switchGraceUntil = 0, noneSince = 0;
 function handleLine(line) {
   let m;
   try { m = JSON.parse(line.replace(/^\uFEFF/, '')); } catch { return; }
+  const now = Date.now();
+  if (m.none) {
+    if (last && !last.none) {
+      if (!noneSince) noneSince = now;
+      if (now < switchGraceUntil || now - noneSince < 1200) return;
+    } else noneSince = 0;
+  } else {
+    noneSince = 0;
+    if (!m.title && !m.artist && last && !last.none && now < switchGraceUntil) return;
+  }
   const changed = !last || last.key !== m.key;
   if (m.art) cachedArt = m.art;
   else if (changed) cachedArt = '';
@@ -212,7 +277,7 @@ function startHelper() {
 ipcMain.on('control', (_e, cmd) => {
   if (typeof cmd === 'string' && /^(toggle|next|prev|shuffle|repeat|seek:\d+|vol:\d{1,3})$/.test(cmd)) send(cmd);
 });
-const send = cmd => { if (helper) helper.stdin.write(cmd + '\n'); };
+const send = cmd => { if (cmd === 'next' || cmd === 'prev' || cmd === 'toggle') switchGraceUntil = Date.now() + 3500; if (helper) helper.stdin.write(cmd + '\n'); };
 let hideTimer;
 ipcMain.on('visible', (_e, v) => {            // fully hide the window when nothing is playing -> renderer sleeps
   if (!win || win.isDestroyed()) return;
@@ -233,6 +298,7 @@ function settingsPayload() {
   return {
     ...settings,
     scale: S(),
+    bg: bgValue(), backgrounds: listBackgrounds(),
     autostart: app.getLoginItemSettings().openAtLogin,
     displays: screen.getAllDisplays().map((d, i) => ({ id: d.id === screen.getPrimaryDisplay().id ? 'primary' : d.id, label: displayLabel(d, i) })),
     version: app.getVersion()
@@ -244,7 +310,7 @@ function openSettings() {
   settingsWin = new BrowserWindow({
     width: 460, height: 640, minWidth: 400, minHeight: 480, title: 'Cài đặt Xs', icon: ICON, show: false,
     autoHideMenuBar: true, backgroundColor: '#1c1c1e',
-    webPreferences: { preload: path.join(__dirname, 'settings-preload.js'), contextIsolation: true, spellcheck: false, devTools: false }
+    webPreferences: { preload: path.join(__dirname, 'settings-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, devTools: false }
   });
   settingsWin.setMenu(null);
   settingsWin.loadFile('settings.html');
@@ -255,17 +321,19 @@ ipcMain.handle('settings-get', () => settingsPayload());
 ipcMain.on('settings-set', (_e, key, value) => {
   switch (key) {
     case 'theme': if (['dark', 'light', 'accent'].includes(value)) settings.theme = value; break;
+    case 'bg': if (value === '' || listBackgrounds().includes(value)) settings.bg = value; break;
     case 'scale': settings.scale = Math.min(1.5, Math.max(0.7, +value || 1)); applyScale(); break;
     case 'mascot': settings.mascot = !!value; if (mascot) mascot.setEnabled(settings.mascot); break;
-    case 'mascotType': if (['claude', 'samurai'].includes(value)) { settings.mascotType = value; if (mascot) mascot.refresh(); } break;
+    case 'mascotType': if (['claude', 'samurai', 'cat', 'itachi'].includes(value)) { settings.mascotType = value; if (mascot) mascot.refresh(); } break;
     case 'mascotScale': settings.mascotScale = Math.min(1.5, Math.max(0.5, +value || 1)); if (mascot) mascot.refresh(); break;
     case 'lyrics': settings.lyrics = !!value; if (settings.lyrics && last && !last.none) fetchLyrics(last); break;
     case 'alwaysShow': settings.alwaysShow = !!value; break;
     case 'display': moveToDisplay(value === 'primary' ? 'primary' : value); break;
     case 'autostart': app.setLoginItemSettings({ openAtLogin: !!value }); break;
-    case 'resetPos': settings.islandPos = undefined; place(); break;
-    case 'removeFav': settings.favorites = settings.favorites.filter(f => favKey(f) !== value); if (last) toIsland('media', { ...last, liked: isFav(last) }); break;
-    case 'searchFav': if (typeof value === 'string') shell.openExternal('https://www.youtube.com/results?search_query=' + encodeURIComponent(value.replace('|', ' '))); break;
+    case 'islandPreset': if (PRESETS.includes(value)) { settings.islandPreset = value; settings.islandPos = undefined; place(); if (mascot) mascot.recall(true); } break;
+    case 'resetPos': settings.islandPreset = 'top-center'; settings.islandPos = undefined; place(); if (mascot) mascot.recall(true); break;
+    case 'removeFav': if (typeof value !== 'string') return; settings.favorites = settings.favorites.filter(f => favKey(f) !== value); if (last) toIsland('media', { ...last, liked: isFav(last) }); break;
+    case 'searchFav': if (typeof value === 'string' && value.length < 1000) shell.openExternal('https://www.youtube.com/results?search_query=' + encodeURIComponent(value.replace('|', ' '))); break;
     default: return;
   }
   saveSettings();
@@ -274,9 +342,11 @@ ipcMain.on('settings-set', (_e, key, value) => {
 });
 function applyScale() {
   if (!win || win.isDestroyed()) return;
-  const b = win.getBounds(), cx = b.x + b.width / 2;
-  const p = clampPos(Math.round(cx - W() / 2), b.y, currentDisplay());
-  setPos(p);
+  if (settings.islandPreset && settings.islandPreset !== 'custom') place();
+  else {
+    const r = islandRect(), cx = r.left + r.w / 2, cy = r.top + r.h / 2, off = islandOffset();
+    setPos(clampPos(Math.round(cx - off.w / 2 - off.ox), Math.round(cy - off.h / 2 - off.oy), currentDisplay()));
+  }
   if (mascot) mascot.recall(true);
 }
 
@@ -299,9 +369,21 @@ function buildTray() {
       { label: 'Gọi nhân vật về đảo', enabled: settings.mascot, click: () => mascot && mascot.recall() },
       { label: 'Nhân vật', submenu: [
         { label: 'Claude', type: 'radio', checked: settings.mascotType === 'claude', click: () => { settings.mascotType = 'claude'; saveSettings(); if (mascot) mascot.refresh(); pushSettingsWin(); } },
-        { label: 'Kiếm khách', type: 'radio', checked: settings.mascotType !== 'claude', click: () => { settings.mascotType = 'samurai'; saveSettings(); if (mascot) mascot.refresh(); pushSettingsWin(); } }
+        { label: 'Kiếm khách', type: 'radio', checked: settings.mascotType === 'samurai', click: () => { settings.mascotType = 'samurai'; saveSettings(); if (mascot) mascot.refresh(); pushSettingsWin(); } },
+        { label: 'Mèo', type: 'radio', checked: settings.mascotType === 'cat', click: () => { settings.mascotType = 'cat'; saveSettings(); if (mascot) mascot.refresh(); pushSettingsWin(); } },
+        { label: 'Itachi', type: 'radio', checked: settings.mascotType === 'itachi', click: () => { settings.mascotType = 'itachi'; saveSettings(); if (mascot) mascot.refresh(); pushSettingsWin(); } }
       ] },
-      { label: 'Đặt lại vị trí đảo', click: () => { settings.islandPos = undefined; saveSettings(); place(); } },
+      { label: 'Chiêu thức Itachi', visible: settings.mascot && settings.mascotType === 'itachi', submenu: [
+        { label: 'Sấm sét (cast_lightning)', click: () => mascot && mascot.triggerAction('cast_lightning') },
+        { label: 'Phun lửa (fire_breath)', click: () => mascot && mascot.triggerAction('fire_breath') },
+        { label: 'Dịch chuyển (teleport)', click: () => mascot && mascot.triggerAction('teleport') },
+        { label: 'Nhảy (jump)', click: () => mascot && mascot.triggerAction('jump') },
+        { label: 'Dơi đậu vai (idle_bat)', click: () => mascot && mascot.triggerAction('idle_bat') }
+      ] },
+      { label: 'Vị trí đảo', submenu: PRESETS.map(p => ({
+        label: PRESET_LABELS[p], type: 'radio', checked: settings.islandPreset === p,
+        click: () => { settings.islandPreset = p; settings.islandPos = undefined; saveSettings(); place(); if (mascot) mascot.recall(true); pushSettingsWin(); }
+      })) },
       { label: 'Màn hình', submenu: displays, visible: displays.length > 1 },
       { type: 'separator' },
       { label: 'Cài đặt…', click: openSettings },
@@ -317,7 +399,7 @@ app.on('second-instance', openSettings);
 
 app.whenReady().then(() => {
   loadSettings();
-  if (!['claude', 'samurai'].includes(settings.mascotType)) settings.mascotType = 'samurai';
+  if (!['claude', 'samurai', 'cat', 'itachi'].includes(settings.mascotType)) settings.mascotType = 'samurai';
   if (!Array.isArray(settings.favorites)) settings.favorites = [];
   createWindow();
   mascot = createMascot({ island, toIsland, islandRect, display: currentDisplay, char: () => settings.mascotType || 'samurai', scale: () => Math.min(1.5, Math.max(0.5, +settings.mascotScale || 1)) });

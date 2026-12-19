@@ -1,4 +1,4 @@
-# Xs – Dynamic Island nhạc cho Windows (v2.0)
+# Xs – Dynamic Island nhạc cho Windows (v2.0.1)
 
 App Electron chạy local, hiển thị nhạc đang phát (YouTube, Spotify, YouTube Music, SoundCloud, Apple Music…) kiểu Dynamic Island, kèm nhân vật pixel đeo tai nghe.
 
@@ -36,12 +36,14 @@ Click-through: `setIgnoreMouseEvents(true,{forward:true})`, bật/tắt theo hit
 - Tự thu nhỏ: main process đọc vị trí con trỏ thật mỗi 150 ms khi đang expanded, ngoài đảo >700 ms thì gửi `collapse`.
 - Hỗ trợ nhiều màn hình: kéo đảo sang màn hình khác bằng chuột hoặc chọn màn hình trong Tray / Cài đặt; `clampPos()`, snap mép trên (`< 26*S`) và giữa (`< 30px`), lưu `settings.display` và `settings.islandPos`. Watchdog 1,2 s không có ping thì tự thả.
 - Hover do `hoverIn/hoverOut` trong `renderer.js` dùng chung cho đảo và cho nhân vật (`mascot-hover`).
-- Không có box-shadow quanh đảo (đã chủ ý bỏ).
+- Đảo được thiết kế dạng viên thuốc **3D trong suốt (liquid glass)** với viền kính bắt sáng, bóng vòm phản chiếu phía trên (`::before`), ánh khúc xạ phía dưới (`::after`), và 3 chủ đề `dark` / `light` / `accent`.
 
 ### Nhân vật (`mascot-main.js`)
-Chế độ: `stand | walk | drag | fall | chute | ground | rocket`. Hỗ trợ 2 nhân vật (chọn trong Cài đặt hoặc menu Tray, mặc định `samurai`):
+Chế độ: `stand | walk | drag | fall | chute | ground | rocket`. Hỗ trợ 4 nhân vật (chọn trong Cài đặt hoặc menu Tray, mặc định `samurai`):
 - **Claude**: pixel art dựng bằng SVG rect từ bản đồ ASCII (16×11), màu tai nghe theo `--accent`, nhảy dù khi rơi, bay tên lửa về đảo.
 - **Kiếm khách (`samurai`)**: sprite sheet `assets/samurai.png` (1024×576, 8×4 ô 128×144, scale hiển thị 38×42.75 trong khung 48×33 bằng đúng kích cỡ Claude). Khi đi bộ trong đảo thỉnh thoảng rút kiếm chém, chạm đất taskbar sẽ khuỵu gối rồi chém, và nhảy parabol về đảo thay vì tên lửa.
+- **Mèo (`cat`)**: sprite sheet `assets/cat.png` (768×480, 6×5 ô 128×96, hiển thị 56×42). Có hoạt ảnh đi bộ, ngồi/liếm tay khi đứng yên, cuộn tròn ngủ kèm Zzz khi dừng nhạc, nhảy parabol về đảo và rũ lông (`shake`).
+- **Itachi (`itachi`)**: hệ thống hoạt ảnh pixel-art chuyên biệt `itachi-engine.js` + `assets/atlas.png` (`1750×811`, độ chi tiết cao `88 px`, hard alpha `[0,255]`, render Canvas nearest-neighbor HiDPI mượt mà theo từng nấc 5% của slider) & `assets/atlas.json` (xem `ANIMATION_README.md`). Đủ 9 trạng thái: `idle`, `idle_bat` (ngẫu nhiên 6–10s), `walk`, `run`, `jump` (vật lý), `rest`, `cast_lightning` (7f), `fire_breath` (10f + cầu lửa bay rời), `teleport` (14f + tàng hình/dịch chuyển), có input buffer 150 ms và không bị cắt chiêu trước `cancelWindow`.
 - Đi bộ trong viên thuốc (scale `DS = 2/3`); khi mở rộng thì đứng góc dưới phải để không che nút. Watchdog 20 s ép về đảo; kéo >1,2 s không ping thì tự thả.
 - Vòng lặp thích ứng: 16 ms khi đang di chuyển/chém, 100 ms khi đứng yên.
 - Nốt nhạc: tối đa 2 nốt cùng lúc, 5 màu, mỗi nốt ~1,8 s.
@@ -50,6 +52,8 @@ Chế độ: `stand | walk | drag | fall | chute | ground | rocket`. Hỗ trợ 
 `app.disableHardwareAcceleration()`, `in-process-gpu`, `NetworkServiceInProcess2`, `--max-old-space-size=32 --lite-mode`, `renderer-process-limit=1`, ẩn cửa sổ khi không có nhạc, dừng rAF khi không cần. Đã sửa lỗi ký tự `\n` trong comment ở `main.js` từng vô hiệu hóa `NetworkServiceInProcess2` và `disable-features`.
 
 ## Lưu ý khi sửa
+- Electron 45 / electron-builder 26 (nâng cấp 12/2026). Cả 3 cửa sổ chạy `sandbox: true` – preload chỉ được `require('electron')`.
+- `saveSettings()` ghi atomic (`settings.json.tmp` → rename); mở lần hai thì `process.exit(0)` ngay sau `app.quit()`.
 - CSP `style-src 'self'`: không dùng thuộc tính `style=""` trong HTML; dùng CSS hoặc `el.style.x = …` trong JS.
 - Id DOM `island` trùng tên nên bridge đặt là `window.musicApi` (đừng đổi lại thành `window.island`).
 - CSS: `#actor svg {display:block}` từng đè `#chute{display:none}`; luôn dùng selector `#actor #chute` / `data-mode`.

@@ -16,14 +16,18 @@
       <button data-v="dark">Tối</button><button data-v="light">Sáng</button><button data-v="accent">Theo màu ảnh bìa</button>
     </div>
   </div>
+  <div class="row"><label for="bg">Hình nền viên thuốc</label><select id="bg"></select></div>
   <div class="row"><label for="scale">Kích thước <b id="scaleVal"></b></label>
     <input type="range" id="scale" min="0.7" max="1.5" step="0.05">
   </div>
   <div class="row"><label for="mascot">Nhân vật pixel</label><input type="checkbox" id="mascot" class="sw"></div>
-  <div class="row"><label>Loại nhân vật</label>
-    <div class="seg" id="mascotType">
-      <button data-v="claude">Claude</button><button data-v="samurai">Kiếm khách</button>
-    </div>
+  <div class="row"><label for="mascotType">Loại nhân vật</label>
+    <select id="mascotType">
+      <option value="claude">Claude</option>
+      <option value="samurai">Kiếm khách</option>
+      <option value="cat">Mèo</option>
+      <option value="itachi">Itachi</option>
+    </select>
   </div>
   <div class="row"><label for="mascotScale">Kích thước nhân vật <b id="mascotScaleVal"></b></label>
     <input type="range" id="mascotScale" min="0.5" max="1.5" step="0.05">
@@ -35,8 +39,17 @@
 <section>
   <h2>Vị trí</h2>
   <div class="row"><label for="display">Màn hình</label><select id="display"></select></div>
-  <div class="row"><label>Vị trí đảo</label><button id="resetPos" class="btn">Đặt lại giữa mép trên</button></div>
-  <p class="hint">Mẹo: kéo đảo bằng chuột để đổi vị trí hoặc kéo sang màn hình khác.</p>
+  <div class="row"><label>Vị trí đảo</label>
+    <div class="pos-grid" id="posGrid">
+      <button data-v="top-left">Trái trên</button>
+      <button data-v="top-center">Giữa trên</button>
+      <button data-v="top-right">Phải trên</button>
+      <button data-v="bottom-left">Trái dưới</button>
+      <button data-v="bottom-center">Giữa dưới</button>
+      <button data-v="bottom-right">Phải dưới</button>
+    </div>
+  </div>
+  <p class="hint">Mẹo: kéo đảo bằng chuột tới bất kỳ vị trí nào trên màn hình (hoặc sang màn hình khác).</p>
 </section>
 
 <section>

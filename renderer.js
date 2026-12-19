@@ -65,8 +65,13 @@
   api.onSettings(s => {
     alwaysShow = !!s.alwaysShow;
     showLyrics = s.lyrics !== false;
+    setBg(s.bg);
+    island.classList.toggle('hasbg', !!s.bg);
     document.body.classList.remove('theme-dark', 'theme-light', 'theme-accent');
     document.body.classList.add('theme-' + (s.theme || 'dark'));
+    document.body.classList.toggle('anchor-left', s.anchorX === 'left');
+    document.body.classList.toggle('anchor-right', s.anchorX === 'right');
+    document.body.classList.toggle('anchor-bottom', s.anchorY === 'bottom');
     document.documentElement.style.setProperty('--S', s.scale || 1);
     refresh();
   });
@@ -75,7 +80,14 @@
 
   function onMedia(m) {
     const now = performance.now();
-    if (m.none) { media = null; refresh(); return; }
+    if (m.none) {
+      media = null;
+      setTexts(); setArt(''); badge.innerHTML = '';
+      extras({ liked: false, shuf: -1, rep: -1, vol: -1 });
+      lyricEl.classList.remove('on'); lyr = { key: '', synced: [] }; lyrIdx = -2;
+      refresh();
+      return;
+    }
     if (!media || media.key !== m.key) {
       const wasPlaying = media ? media.playing : false;
       media = { ...m, art: '', t: now };
@@ -120,12 +132,12 @@
   }
 
   function setTexts() {
-    titleEl.textContent = media.title || 'Không rõ tên bài';
-    artistEl.textContent = media.artist || media.album || '';
+    titleEl.textContent = media ? (media.title || 'Không rõ tên bài') : 'Không có nhạc đang phát';
+    artistEl.textContent = media ? (media.artist || media.album || '') : 'Mở trình phát nhạc để bắt đầu';
     scheduleMarquee();
   }
   function setArt(src) {
-    if (!src) { artEl.classList.remove('has'); artImg.removeAttribute('src'); document.documentElement.style.setProperty('--accent', '#d97757'); palette = [[139, 157, 255], [255, 139, 208], [255, 208, 139]]; return; }
+    if (!src) { artEl.classList.remove('has'); artImg.removeAttribute('src'); document.documentElement.style.setProperty('--accent', '#d97757'); palette = [[139, 157, 255], [255, 139, 208], [255, 208, 139]]; palette.forEach((c, i) => document.documentElement.style.setProperty('--c' + (i + 1), `rgb(${c})`)); return; }
     artImg.onload = () => { artEl.classList.add('has'); accentFrom(artImg); };
     artImg.src = src;
   }
@@ -163,6 +175,7 @@
       };
       const base = top[0] || main;
       palette = [base, top[1] || rot(base, 40), top[2] || rot(base, -40)];
+      palette.forEach((c, i) => document.documentElement.style.setProperty('--c' + (i + 1), `rgb(${c})`));
     } catch {}
   }
 
@@ -179,7 +192,7 @@
 
   // ---------- state machine ----------
   function desiredState(now) {
-    if (!media) return alwaysShow ? 'idle' : 'hidden';
+    if (!media) return alwaysShow ? (userExpanded ? 'expanded' : 'idle') : 'hidden';
     if (userExpanded) return 'expanded';
     if (now < peekUntil) return 'peek';
     if (media.playing) return 'compact';
@@ -189,6 +202,24 @@
     return 'hidden';
   }
 
+  // ---------- picture / video background ----------
+  const bgImg = $('bgImg'), bgVid = $('bgVid');
+  let bgName = null, bgIsVideo = false;
+  function setBg(name) {
+    name = name || '';
+    if (name === bgName) return;
+    bgName = name; bgIsVideo = /\.(webm|mp4)$/i.test(name);
+    const url = name ? 'assets/backgrounds/' + encodeURIComponent(name) : '';
+    bgImg.style.backgroundImage = name && !bgIsVideo ? `url("${url}")` : 'none';
+    if (bgIsVideo) { bgVid.src = url; bgVid.hidden = false; } else { bgVid.pause(); bgVid.removeAttribute('src'); bgVid.load(); bgVid.hidden = true; }
+    syncBgVideo();
+  }
+  function syncBgVideo() {                 // video only moves while the pill is visible and music plays (saves CPU)
+    if (!bgIsVideo) return;
+    const run = state !== 'hidden' && media && media.playing;
+    if (run) bgVid.play().catch(() => {}); else bgVid.pause();
+  }
+  bgVid.addEventListener('ended', () => { bgVid.currentTime = 0; syncBgVideo(); });
   function refresh() {
     const now = performance.now();
     const s = desiredState(now);
@@ -203,7 +234,9 @@
       if (s === 'expanded') startFrames();
       setTimeout(measureMarquee, 700);
     }
+    island.classList.toggle('nomedia', !media);
     island.classList.toggle('paused', !media || !media.playing);
+    syncBgVideo();
     pushIsland();
   }
   let lastPush = '';
@@ -212,6 +245,7 @@
     const k = state + '|' + !!(media && media.playing) + '|' + accent;
     if (k !== lastPush) { lastPush = k; api.islandState({ state, playing: !!(media && media.playing), accent }); }
   }
+  setTexts();
   api.setVisible(false);
   setInterval(refresh, 250);
 
@@ -224,7 +258,16 @@
   }
   let framing = false;
   function frame(now) {
-    if (state !== 'expanded' || !media) { framing = false; return; }
+    if (state !== 'expanded') { framing = false; return; }
+    if (!media) {
+      progress.classList.add('nodur');
+      fill.style.width = '0%';
+      tCur.textContent = '0:00';
+      tRem.textContent = '--:--';
+      lyricEl.classList.remove('on');
+      framing = false;
+      return;
+    }
     const hasDur = media.dur > 0;
     progress.classList.toggle('nodur', !hasDur);
     const p = dragging && hasDur ? dragFrac * media.dur : curPos(now);
@@ -283,17 +326,17 @@
 
   // ---------- controls ----------
   $('bPlay').addEventListener('click', () => {
-    if (!media) return;
+    if (!media) { api.control('toggle'); return; }
     media.playing = !media.playing; optimisticUntil = performance.now() + 900;
     media.pos = curPos(performance.now()); media.t = performance.now();
     pausedSince = media.playing ? 0 : performance.now();
     api.control('toggle'); refresh();
   });
-  $('bNext').addEventListener('click', () => api.control('next'));
-  $('bPrev').addEventListener('click', () => api.control('prev'));
+  $('bNext').addEventListener('click', () => { if (state === 'expanded') userExpanded = true; api.control('next'); });
+  $('bPrev').addEventListener('click', () => { if (state === 'expanded') userExpanded = true; api.control('prev'); });
   bShuffle.addEventListener('click', () => { if (!bShuffle.classList.contains('na')) { bShuffle.classList.toggle('on'); api.control('shuffle'); } });
   bRepeat.addEventListener('click', () => { if (!bRepeat.classList.contains('na')) api.control('repeat'); });
-  bLike.addEventListener('click', () => { bLike.classList.toggle('on'); bLike.classList.remove('pop'); void bLike.offsetWidth; bLike.classList.add('pop'); api.like(); });
+  bLike.addEventListener('click', () => { if (!media) return; bLike.classList.toggle('on'); bLike.classList.remove('pop'); void bLike.offsetWidth; bLike.classList.add('pop'); api.like(); });
   $('bSettings').addEventListener('click', () => api.openSettings());
 
   // volume: drag the bar, wheel anywhere on the island, click the speaker to mute / restore

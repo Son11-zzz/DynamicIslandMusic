@@ -15,6 +15,10 @@ p.hint { margin: 6px 0 2px; }
 .seg { display: flex; background: #1c1c1e; border-radius: 8px; padding: 2px; }
 .seg button { all: unset; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; color: #c7c7cc; }
 .seg button.on { background: #48484a; color: #fff; }
+.pos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 0; }
+.pos-grid button { all: unset; text-align: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; background: #1c1c1e; color: #c7c7cc; }
+.pos-grid button:hover { background: #3a3a3c; }
+.pos-grid button.on { background: #48484a; color: #fff; }
 input[type=range] { width: 170px; accent-color: var(--acc); }
 select { background: #1c1c1e; color: #f2f2f2; border: 1px solid #48484a; border-radius: 6px; padding: 5px 8px; max-width: 230px; }
 .btn, li button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 6px; background: #3a3a3c; font-size: 13px; }

@@ -243,7 +243,7 @@ static class Program
         dynamic mgr = Await(mgrT.GetMethod("RequestAsync").Invoke(null, null), mgrT);
 
         string lastKey = "", thumb = "", volApp = "";
-        int tick = 0, thumbTries = 0, idleMs = 400, vol = -1;
+        int tick = 0, thumbTries = 0, idleMs = 400, vol = -1, noneStreak = 0;
 
         while (true)
         {
@@ -292,11 +292,13 @@ static class Program
 
                 if (sess == null)
                 {
+                    noneStreak++;
                     Out.WriteLine("{\"none\":true}");
-                    idleMs = 1500;
+                    idleMs = noneStreak < 10 ? 300 : 1200;
                 }
                 else
                 {
+                    noneStreak = 0;
                     dynamic props = Await(sess.TryGetMediaPropertiesAsync(), propsT);
                     string title = props != null ? (string)props.Title : "";
                     string artist = props != null ? (string)props.Artist : "";

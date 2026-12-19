@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprite Atlas Preview – Phase 1</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: #0f1115;
+    color: #e4e4e7;
+    display: grid;
+    grid-template-columns: 270px 1fr;
+    height: 100vh;
+    overflow: hidden;
+  }
+  aside {
+    background: #18181b;
+    border-right: 1px solid #27272a;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+  h1 { font-size: 14px; letter-spacing: .04em; color: #f4f4f5; }
+  .sub { font-size: 11px; color: #a1a1aa; margin-top: 2px; }
+  .sec-title { font-size: 11px; text-transform: uppercase; color: #71717a; margin-bottom: 6px; letter-spacing: .06em; }
+  .anim-list { display: flex; flex-direction: column; gap: 4px; }
+  .anim-btn {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 9px; border: 1px solid #27272a; border-radius: 5px;
+    background: #111114; color: #d4d4d8; cursor: pointer; font: inherit; font-size: 12px;
+    text-align: left;
+  }
+  .anim-btn:hover { border-color: #52525b; }
+  .anim-btn.active { background: #27272a; border-color: #ef4444; color: #fff; }
+  .anim-meta { font-size: 10px; color: #a1a1aa; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  button, select {
+    background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 4px;
+    padding: 5px 8px; font: inherit; font-size: 12px; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: #71717a; }
+  label.chk { display: flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; color: #d4d4d8; }
+  label.chk input { accent-color: #ef4444; }
+  .info-box {
+    background: #111114; border: 1px solid #27272a; border-radius: 5px;
+    padding: 8px; font-size: 11px; line-height: 1.55; color: #d4d4d8;
+  }
+  .badge { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px; font-weight: 700; margin-right: 4px; }
+  .b-cancel { background: #14532d; color: #86efac; }
+  .b-invuln { background: #1e3a8a; color: #93c5fd; }
+  .b-commit { background: #7f1d1d; color: #fca5a5; }
+  #ev-log {
+    background: #09090b; border: 1px solid #27272a; border-radius: 5px;
+    padding: 6px 8px; font-size: 11px; height: 96px; overflow-y: auto; color: #67e8f9;
+  }
+  main {
+    display: flex; flex-direction: column; height: 100vh;
+  }
+  .toolbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 16px; border-bottom: 1px solid #27272a; background: #141417;
+  }
+  .stage {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    position: relative; overflow: auto; background: #18181b;
+  }
+  .stage.checker {
+    background-image:
+      linear-gradient(45deg, #222 25%, transparent 25%),
+      linear-gradient(-45deg, #222 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #222 75%),
+      linear-gradient(-45deg, transparent 75%, #222 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    background-color: #161616;
+  }
+  .stage.magenta { background: #4a0d36; }
+  .stage.light { background: #e4e4e7; }
+  canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    display: block;
+  }
+  .strip-bar {
+    border-top: 1px solid #27272a; background: #141417; padding: 8px 14px;
+    display: flex; gap: 6px; overflow-x: auto; align-items: center;
+  }
+  .thumb {
+    border: 1px solid #3f3f46; border-radius: 4px; background: #0f1115;
+    padding: 3px; cursor: pointer; display: flex; flex-direction: column; align-items: center;
+    min-width: 44px;
+  }
+  .thumb.active { border-color: #ef4444; background: #27272a; }
+  .thumb span { font-size: 10px; color: #a1a1aa; margin-top: 2px; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>ITACHI ATLAS PREVIEW</h1>
+    <div class="sub">Phase 1 · Anchor &amp; Pixel Verification</div>
+  </div>
+  <div>
+    <div class="sec-title">Animations</div>
+    <div class="anim-list" id="anim-list"></div>
+  </div>
+  <div>
+    <div class="sec-title">Display</div>
+    <div style="display:flex;flex-direction:column;gap:7px">
+      <label class="chk"><input type="checkbox" id="chk-onion" checked> Onion skin (prev 2 frames)</label>
+      <label class="chk"><input type="checkbox" id="chk-cross" checked> Red anchor crosshair</label>
+      <label class="chk"><input type="checkbox" id="chk-flip"> Flip horizontal around anchor</label>
+      <label class="chk"><input type="checkbox" id="chk-loop" checked> Loop playback</label>
+    </div>
+  </div>
+  <div>
+    <div class="sec-title">Frame Info</div>
+    <div class="info-box" id="info-box">Loading atlas...</div>
+  </div>
+  <div>
+    <div class="sec-title">Events Fired</div>
+    <div id="ev-log"></div>
+  </div>
+</aside>
+
+<main>
+  <div class="toolbar">
+    <button id="btn-play">Pause</button>
+    <button id="btn-prev" title="Previous frame (Left arrow)">&lt; Prev</button>
+    <button id="btn-next" title="Next frame (Right arrow)">Next &gt;</button>
+    <label>Zoom:
+      <select id="sel-zoom">
+        <option value="1">1x</option>
+        <option value="2" selected>2x</option>
+        <option value="3">3x</option>
+        <option value="4">4x</option>
+      </select>
+    </label>
+    <label>Speed:
+      <select id="sel-speed">
+        <option value="0.25">0.25x</option>
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1.0x</option>
+        <option value="1.5">1.5x</option>
+      </select>
+    </label>
+    <label>BG:
+      <select id="sel-bg">
+        <option value="dark" selected>Dark</option>
+        <option value="checker">Checker</option>
+        <option value="magenta">Magenta</option>
+        <option value="light">Light</option>
+      </select>
+    </label>
+    <span style="font-size:11px;color:#71717a;margin-left:auto">Space: Play/Pause · &larr;/&rarr;: Step</span>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+  </div>
+
+  <div class="strip-bar" id="strip"></div>
+</main>
+
+<script src="atlas-data.js"></script>
+<script>
+(() => {
+  const view = document.getElementById('view');
+  const ctx = view.getContext('2d');
+  const stage = document.getElementById('stage');
+  const animList = document.getElementById('anim-list');
+  const infoBox = document.getElementById('info-box');
+  const evLog = document.getElementById('ev-log');
+  const strip = document.getElementById('strip');
+
+  const btnPlay = document.getElementById('btn-play');
+  const btnPrev = document.getElementById('btn-prev');
+  const btnNext = document.getElementById('btn-next');
+  const selZoom = document.getElementById('sel-zoom');
+  const selSpeed = document.getElementById('sel-speed');
+  const selBg = document.getElementById('sel-bg');
+  const chkOnion = document.getElementById('chk-onion');
+  const chkCross = document.getElementById('chk-cross');
+  const chkFlip = document.getElementById('chk-flip');
+  const chkLoop = document.getElementById('chk-loop');
+
+  let atlas = null;
+  let img = new Image();
+  let curAnim = 'walk';
+  let frameIdx = 0;
+  let elapsed = 0;
+  let playing = true;
+  let lastTs = performance.now();
+
+  function logEvent(msg) {
+    const line = document.createElement('div');
+    line.textContent = msg;
+    evLog.prepend(line);
+    while (evLog.children.length > 30) evLog.lastChild.remove();
+  }
+
+  function fireEvents(animName, fi) {
+    const ad = atlas.animations[animName];
+    const evs = (ad.events && ad.events[String(fi)]) || [];
+    for (const ev of evs) {
+      logEvent(`[${animName} f${fi + 1}] ${ev}`);
+    }
+  }
+
+  function setAnim(name) {
+    curAnim = name;
+    frameIdx = 0;
+    elapsed = 0;
+    document.querySelectorAll('.anim-btn').forEach(b => b.classList.toggle('active', b.dataset.name === name));
+    buildStrip();
+    fireEvents(curAnim, frameIdx);
+    render();
+  }
+
+  function buildAnimList() {
+    animList.innerHTML = '';
+    for (const [name, ad] of Object.entries(atlas.animations)) {
+      const btn = document.createElement('button');
+      btn.className = 'anim-btn' + (name === curAnim ? ' active' : '');
+      btn.dataset.name = name;
+      btn.innerHTML = `<span>${name}</span><span class="anim-meta">${ad.frames.length}f · ${ad.cellWidth}×${ad.cellHeight}</span>`;
+      btn.onclick = () => setAnim(name);
+      animList.appendChild(btn);
+    }
+  }
+
+  function buildStrip() {
+    strip.innerHTML = '';
+    const ad = atlas.animations[curAnim];
+    ad.frames.forEach((fr, i) => {
+      const div = document.createElement('div');
+      div.className = 'thumb' + (i === frameIdx ? ' active' : '');
+      div.dataset.idx = String(i);
+      const tc = document.createElement('canvas');
+      const s = 1;
+      tc.width = Math.max(1, fr.w * s);
+      tc.height = Math.max(1, fr.h * s);
+      tc.style.maxWidth = '72px';
+      tc.style.height = '42px';
+      tc.style.width = 'auto';
+      const tctx = tc.getContext('2d');
+      tctx.imageSmoothingEnabled = false;
+      tctx.drawImage(img, fr.x, fr.y, fr.w, fr.h, 0, 0, fr.w, fr.h);
+      const sp = document.createElement('span');
+      sp.textContent = `f${i + 1} (${fr.duration})`;
+      div.append(tc, sp);
+      div.onclick = () => {
+        frameIdx = i;
+        elapsed = 0;
+        fireEvents(curAnim, frameIdx);
+        render();
+      };
+      strip.appendChild(div);
+    });
+  }
+
+  function updateStripActive() {
+    strip.querySelectorAll('.thumb').forEach(el => {
+      el.classList.toggle('active', Number(el.dataset.idx) === frameIdx);
+    });
+  }
+
+  function drawFrame(fr, ad, originX, originY, zoom, alpha, flipH) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.imageSmoothingEnabled = false;
+    const ax = Math.round(originX);
+    const ay = Math.round(originY);
+    if (flipH) {
+      ctx.translate(ax, ay);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, fr.x, fr.y, fr.w, fr.h, -ad.anchor.x * zoom, -ad.anchor.y * zoom, fr.w * zoom, fr.h * zoom);
+    } else {
+      ctx.drawImage(img, fr.x, fr.y, fr.w, fr.h, ax - ad.anchor.x * zoom, ay - ad.anchor.y * zoom, fr.w * zoom, fr.h * zoom);
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    if (!atlas || !img.complete) return;
+    const ad = atlas.animations[curAnim];
+    const fr = ad.frames[frameIdx];
+    const zoom = Number(selZoom.value);
+    const padX = 24, padY = 16;
+    const natW = Math.max(ad.cellWidth + padX * 2, 120);
+    const natH = Math.max(ad.cellHeight + padY * 2, 80);
+    const cw = natW * zoom;
+    const ch = natH * zoom;
+    if (view.width !== cw || view.height !== ch) {
+      view.width = cw;
+      view.height = ch;
+    }
+
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.imageSmoothingEnabled = false;
+
+    const anchorScreenX = Math.round(natW * 0.45) * zoom;
+    const anchorScreenY = (natH - padY - 2) * zoom;
+    const flipH = chkFlip.checked;
+
+    // Ground baseline
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(0, anchorScreenY, cw, 1);
+
+    // Onion skin (previous 2 frames aligned at the exact same anchor!)
+    if (chkOnion.checked && ad.frames.length > 1) {
+      const p2 = (frameIdx - 2 + ad.frames.length) % ad.frames.length;
+      const p1 = (frameIdx - 1 + ad.frames.length) % ad.frames.length;
+      if (ad.frames.length > 2) drawFrame(ad.frames[p2], ad, anchorScreenX, anchorScreenY, zoom, 0.16, flipH);
+      drawFrame(ad.frames[p1], ad, anchorScreenX, anchorScreenY, zoom, 0.30, flipH);
+    }
+
+    // Current frame
+    drawFrame(fr, ad, anchorScreenX, anchorScreenY, zoom, 1.0, flipH);
+
+    // Red crosshair across canvas intersecting exact anchor point
+    if (chkCross.checked) {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.85)';
+      ctx.fillRect(0, anchorScreenY, cw, 1);
+      ctx.fillRect(anchorScreenX, 0, 1, ch);
+      ctx.fillStyle = '#ff2020';
+      ctx.fillRect(anchorScreenX - 2, anchorScreenY - 2, 5, 5);
+    }
+
+    // Update HUD
+    const inCancel = ad.cancelWindowFrame !== null && frameIdx >= ad.cancelWindowFrame;
+    const inInvuln = ad.invulnerableFrames && frameIdx >= ad.invulnerableFrames[0] && frameIdx <= ad.invulnerableFrames[1];
+    const badges = [
+      ad.committed ? '<span class="badge b-commit">COMMITTED</span>' : '',
+      inCancel ? '<span class="badge b-cancel">CANCEL OK</span>' : '',
+      inInvuln ? '<span class="badge b-invuln">INVULN</span>' : '',
+    ].join('');
+    const evs = (ad.events && ad.events[String(frameIdx)]) || [];
+    infoBox.innerHTML =
+      `<div><b>${curAnim}</b> — frame <b>${frameIdx + 1} / ${ad.frames.length}</b></div>` +
+      `<div>Duration: <b>${fr.duration} ms</b></div>` +
+      `<div>Cell: ${ad.cellWidth}×${ad.cellHeight} px (scale ${ad.sourceScale}×)</div>` +
+      `<div>Anchor: (${ad.anchor.x}, ${ad.anchor.y})</div>` +
+      `<div>Loop: ${ad.loop ? 'yes' : 'no'} · Events: ${evs.length ? evs.join(', ') : 'none'}</div>` +
+      (badges ? `<div style="margin-top:4px">${badges}</div>` : '');
+
+    updateStripActive();
+  }
+
+  function step(delta) {
+    const ad = atlas.animations[curAnim];
+    frameIdx = (frameIdx + delta + ad.frames.length) % ad.frames.length;
+    elapsed = 0;
+    fireEvents(curAnim, frameIdx);
+    render();
+  }
+
+  function tick(ts) {
+    const dt = Math.min(100, ts - lastTs);
+    lastTs = ts;
+    if (playing && atlas) {
+      const ad = atlas.animations[curAnim];
+      const spd = Number(selSpeed.value);
+      elapsed += dt * spd;
+      let safety = 0;
+      while (elapsed >= ad.frames[frameIdx].duration && safety++ < 20) {
+        elapsed -= ad.frames[frameIdx].duration;
+        if (frameIdx + 1 < ad.frames.length) {
+          frameIdx++;
+          fireEvents(curAnim, frameIdx);
+        } else if (chkLoop.checked) {
+          frameIdx = 0;
+          fireEvents(curAnim, frameIdx);
+        } else {
+          playing = false;
+          btnPlay.textContent = 'Play';
+          elapsed = 0;
+          break;
+        }
+      }
+      render();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  btnPlay.onclick = () => { playing = !playing; btnPlay.textContent = playing ? 'Pause' : 'Play'; };
+  btnPrev.onclick = () => { playing = false; btnPlay.textContent = 'Play'; step(-1); };
+  btnNext.onclick = () => { playing = false; btnPlay.textContent = 'Play'; step(1); };
+  selZoom.onchange = render;
+  selBg.onchange = () => { stage.className = 'stage ' + (selBg.value === 'dark' ? '' : selBg.value); };
+  [chkOnion, chkCross, chkFlip].forEach(el => el.onchange = render);
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); btnPlay.click(); }
+    if (e.code === 'ArrowLeft') btnPrev.click();
+    if (e.code === 'ArrowRight') btnNext.click();
+  });
+
+  function init(data) {
+    atlas = data;
+    img.onload = () => { buildAnimList(); setAnim('walk'); requestAnimationFrame(tick); };
+    img.src = '../assets/' + atlas.image;
+  }
+
+  if (window.ATLAS_DATA) {
+    init(window.ATLAS_DATA);
+  } else {
+    fetch('../assets/atlas.json').then(r => r.json()).then(init);
+  }
+})();
+</script>
+</body>
+</html>

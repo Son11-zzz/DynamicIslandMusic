@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Itachi Animation Sandbox – Phases 2–5</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: #0d0f14; color: #e4e4e7;
+    display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 10px 16px; background: #18181b; border-bottom: 1px solid #27272a;
+  }
+  header h1 { font-size: 14px; color: #fff; }
+  header .sub { font-size: 11px; color: #a1a1aa; }
+  .ctrl-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 8px 16px; background: #131317; border-bottom: 1px solid #27272a; font-size: 12px;
+  }
+  button, select {
+    background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 4px;
+    padding: 4px 9px; font: inherit; font-size: 12px; cursor: pointer;
+  }
+  button:hover { border-color: #71717a; }
+  button.skill { background: #262133; border-color: #5b21b6; }
+  button.skill:hover { background: #3b2d54; }
+  label.chk { display: flex; align-items: center; gap: 5px; cursor: pointer; color: #d4d4d8; }
+  label.chk input { accent-color: #ef4444; }
+  .main {
+    flex: 1; display: grid; grid-template-columns: 1fr 290px; min-height: 0;
+  }
+  .stage-wrap {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 16px; overflow: auto; background: #101218; gap: 12px;
+  }
+  canvas {
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    border: 1px solid #27272a; background: #161822;
+  }
+  .skill-pad {
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+  }
+  aside {
+    background: #18181b; border-left: 1px solid #27272a; padding: 12px;
+    display: flex; flex-direction: column; gap: 12px; overflow-y: auto; font-size: 11px;
+  }
+  .sec-title { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #71717a; margin-bottom: 5px; }
+  .hud { background: #111114; border: 1px solid #27272a; border-radius: 5px; padding: 8px; line-height: 1.7; }
+  .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .badge { padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; }
+  .b-start { background: #78350f; color: #fde68a; }
+  .b-act { background: #7f1d1d; color: #fca5a5; }
+  .b-rec { background: #14532d; color: #86efac; }
+  .b-inv { background: #1e3a8a; color: #93c5fd; }
+  .b-loop { background: #27272a; color: #d4d4d8; }
+  .buf-track { height: 8px; background: #27272a; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+  .buf-fill { height: 100%; background: #38bdf8; width: 0%; }
+  #ev-log {
+    background: #09090b; border: 1px solid #27272a; border-radius: 5px;
+    padding: 6px 8px; height: 170px; overflow-y: auto; color: #67e8f9; line-height: 1.5;
+  }
+  .keys { color: #a1a1aa; line-height: 1.65; }
+  .keys b { color: #f4f4f5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ITACHI ANIMATION SANDBOX</h1>
+  <span class="sub">Committed State Machine · 150ms Input Buffer · Physics Jump · Integer Pixel Scaling</span>
+</header>
+<div class="ctrl-bar">
+  <label>Zoom:
+    <select id="sel-zoom">
+      <option value="2" selected>2x (1:1 HD)</option>
+      <option value="3">3x (1.5:1 HD)</option>
+      <option value="4">4x (2:1 HD)</option>
+    </select>
+  </label>
+  <label class="chk"><input type="checkbox" id="chk-cross" checked> Anchor crosshair</label>
+  <label class="chk"><input type="checkbox" id="chk-hitbox" checked> Hitboxes</label>
+  <label class="chk"><input type="checkbox" id="chk-onion"> Onion skin</label>
+  <label class="chk"><input type="checkbox" id="chk-ruler" checked> Ground ruler (16px)</label>
+  <label class="chk"><input type="checkbox" id="chk-shadow" checked> Shadow</label>
+  <button id="btn-reset" style="margin-left:auto">Reset Position</button>
+</div>
+<div class="main">
+  <div class="stage-wrap">
+    <canvas id="game"></canvas>
+    <div class="skill-pad">
+      <button class="skill" id="b-jump">Jump (Space/W)</button>
+      <button class="skill" id="b-light">Lightning (J)</button>
+      <button class="skill" id="b-fire">Fire Breath (K)</button>
+      <button class="skill" id="b-tele">Teleport (L)</button>
+      <button id="b-bat">Idle Bat (B)</button>
+      <button id="b-rest">Toggle Rest (S)</button>
+    </div>
+  </div>
+  <aside>
+    <div>
+      <div class="sec-title">Live State</div>
+      <div class="hud" id="hud">Loading...</div>
+    </div>
+    <div>
+      <div class="sec-title">Input Buffer (150 ms)</div>
+      <div class="hud">
+        <div id="buf-label">Empty</div>
+        <div class="buf-track"><div class="buf-fill" id="buf-fill"></div></div>
+      </div>
+    </div>
+    <div>
+      <div class="sec-title">Event Log</div>
+      <div id="ev-log"></div>
+    </div>
+    <div>
+      <div class="sec-title">Controls</div>
+      <div class="keys">
+        <b>A / D</b> or <b>&larr; / &rarr;</b> — Walk<br>
+        <b>Shift</b> + Move — Run<br>
+        <b>Space / W / &uarr;</b> — Jump (physics)<br>
+        <b>S / &darr;</b> — Rest loop<br>
+        <b>J</b> — cast_lightning (7f, committed)<br>
+        <b>K</b> — fire_breath (10f, committed)<br>
+        <b>L</b> — teleport (14f, invuln f4–f11)<br>
+        <b>B</b> — Trigger idle_bat once
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script src="../itachi-engine.js"></script>
+<script src="atlas-data.js"></script>
+<script>
+(() => {
+  const WORLD_W = 300;
+  const WORLD_H = 128;
+  const GROUND_Y = 108;
+  const WALL_L = 18;
+  const WALL_R = WORLD_W - 18;
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const hud = document.getElementById('hud');
+  const bufLabel = document.getElementById('buf-label');
+  const bufFill = document.getElementById('buf-fill');
+  const evLog = document.getElementById('ev-log');
+
+  const selZoom = document.getElementById('sel-zoom');
+  const chkCross = document.getElementById('chk-cross');
+  const chkHitbox = document.getElementById('chk-hitbox');
+  const chkOnion = document.getElementById('chk-onion');
+  const chkRuler = document.getElementById('chk-ruler');
+  const chkShadow = document.getElementById('chk-shadow');
+
+  const keys = new Set();
+  let restToggle = false;
+  let atlas = null;
+  let ctrl = null;
+  const atlasImg = new Image();
+  let lastTs = performance.now();
+
+  function logEvent(msg) {
+    const div = document.createElement('div');
+    div.textContent = msg;
+    evLog.prepend(div);
+    while (evLog.children.length > 40) evLog.lastChild.remove();
+  }
+
+  function resize() {
+    const z = Math.max(1, Math.round(Number(selZoom.value) || 3));
+    canvas.width = WORLD_W * z;
+    canvas.height = WORLD_H * z;
+  }
+
+  window.addEventListener('keydown', e => {
+    const k = e.code;
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(k)) e.preventDefault();
+    if (!e.repeat) {
+      if (k === 'KeyJ') ctrl && ctrl.queueAction('cast_lightning');
+      if (k === 'KeyK') ctrl && ctrl.queueAction('fire_breath');
+      if (k === 'KeyL') ctrl && ctrl.queueAction('teleport');
+      if (k === 'KeyB') ctrl && ctrl.queueAction('idle_bat');
+      if (k === 'Space' || k === 'KeyW' || k === 'ArrowUp') ctrl && ctrl.queueAction('jump');
+    }
+    keys.add(k);
+  });
+  window.addEventListener('keyup', e => keys.delete(e.code));
+
+  document.getElementById('b-jump').onclick = () => ctrl && ctrl.queueAction('jump');
+  document.getElementById('b-light').onclick = () => ctrl && ctrl.queueAction('cast_lightning');
+  document.getElementById('b-fire').onclick = () => ctrl && ctrl.queueAction('fire_breath');
+  document.getElementById('b-tele').onclick = () => ctrl && ctrl.queueAction('teleport');
+  document.getElementById('b-bat').onclick = () => ctrl && ctrl.queueAction('idle_bat');
+  document.getElementById('b-rest').onclick = () => { restToggle = !restToggle; };
+  document.getElementById('btn-reset').onclick = () => {
+    if (!ctrl) return;
+    ctrl.x = 120; ctrl.y = GROUND_Y; ctrl.vx = 0; ctrl.vy = 0; ctrl.facing = 1;
+    ctrl.onGround = true; ctrl.state = 'idle'; ctrl.frameIndex = 0; ctrl.frameElapsed = 0;
+    ctrl.activeHitbox = null; ctrl.shadowVisible = true; ctrl.collisionEnabled = true; ctrl.projectiles = [];
+    restToggle = false;
+  };
+  selZoom.onchange = resize;
+
+  function render() {
+    if (!ctrl || !atlas || !atlasImg.complete) return;
+    const z = Math.max(1, Math.round(Number(selZoom.value) || 3));
+    const W = canvas.width, H = canvas.height;
+    ctx.imageSmoothingEnabled = false;
+
+    // Sky / backdrop
+    ctx.fillStyle = '#181a24';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle shake offset
+    let sx = 0, sy = 0;
+    if (ctrl.shakeMs > 0) {
+      sx = (Math.random() < 0.5 ? -1 : 1) * z;
+      sy = (Math.random() < 0.5 ? -1 : 1);
+    }
+
+    // Walls (teleport clamps here)
+    ctx.fillStyle = '#27272a';
+    ctx.fillRect(0, 0, WALL_L * z, GROUND_Y * z);
+    ctx.fillRect(WALL_R * z, 0, (WORLD_W - WALL_R) * z, GROUND_Y * z);
+    ctx.fillStyle = '#3f3f46';
+    ctx.fillRect(WALL_L * z - 1, 0, 1, GROUND_Y * z);
+    ctx.fillRect(WALL_R * z, 0, 1, GROUND_Y * z);
+
+    // Ground & 16px pixel ruler ticks (verify zero foot sliding!)
+    ctx.fillStyle = '#1f2330';
+    ctx.fillRect(0, GROUND_Y * z, W, (WORLD_H - GROUND_Y) * z);
+    ctx.fillStyle = '#52525b';
+    ctx.fillRect(0, GROUND_Y * z, W, 1);
+    if (chkRuler.checked) {
+      for (let gx = WALL_L; gx <= WALL_R; gx += 16) {
+        ctx.fillStyle = gx % 32 === 0 ? '#71717a' : '#3f3f46';
+        ctx.fillRect(gx * z, GROUND_Y * z, 1, (gx % 32 === 0 ? 8 : 4) * z);
+      }
+    }
+
+    // Render character
+    const snap = ctrl.getRenderSnapshot();
+    window.ItachiEngine.drawItachiCanvas(ctx, atlas, atlasImg, snap, snap.x * z, snap.y * z, z, {
+      exactScale: true,
+      shakeX: sx,
+      shakeY: sy,
+      drawShadow: chkShadow.checked,
+      groundScreenY: GROUND_Y * z,
+      onionSkin: chkOnion.checked,
+    });
+
+    // Detached fireball projectiles
+    for (const p of ctrl.projectiles) {
+      window.ItachiEngine.drawFireProjectile(ctx, atlas, atlasImg, p, p.x * z + sx, p.y * z + sy, z, { exactScale: true });
+    }
+
+    // Hitbox overlay
+    if (chkHitbox.checked && ctrl.activeHitbox) {
+      const hb = ctrl.activeHitbox;
+      ctx.fillStyle = hb.kind === 'fire' ? 'rgba(255,120,20,0.28)' : 'rgba(56,232,255,0.28)';
+      ctx.strokeStyle = hb.kind === 'fire' ? '#ff7b1c' : '#38e8ff';
+      ctx.lineWidth = 2;
+      ctx.fillRect(Math.round(hb.x * z), Math.round(hb.y * z), Math.round(hb.w * z), Math.round(hb.h * z));
+      ctx.strokeRect(Math.round(hb.x * z), Math.round(hb.y * z), Math.round(hb.w * z), Math.round(hb.h * z));
+    }
+
+    // Red crosshair at anchor
+    if (chkCross.checked) {
+      const ax = Math.round(snap.x * z);
+      const ay = Math.round(snap.y * z);
+      ctx.fillStyle = 'rgba(239,68,68,0.85)';
+      ctx.fillRect(ax - 12, ay, 25, 1);
+      ctx.fillRect(ax, ay - 12, 1, 25);
+    }
+
+    // HUD
+    const ad = ctrl.getAnim();
+    const phaseCls = snap.phase === 'startup' ? 'b-start' : snap.phase === 'active' ? 'b-act' : snap.phase === 'recovery' ? 'b-rec' : 'b-loop';
+    hud.innerHTML =
+      `<div>State: <b>${snap.anim}</b> (${snap.frame + 1}/${ad.frames.length})</div>` +
+      `<div>Pos: (${snap.x.toFixed(1)}, ${snap.y.toFixed(1)}) · Facing: ${snap.facing > 0 ? 'RIGHT' : 'LEFT'}</div>` +
+      `<div>Vel: (${snap.vx.toFixed(1)}, ${snap.vy.toFixed(1)}) · Speed×: <b>${snap.playbackRate.toFixed(2)}</b></div>` +
+      `<div>Shadow: ${snap.shadowVisible ? 'on' : 'HIDDEN'} · Col: ${snap.collisionEnabled ? 'on' : 'OFF'} · Proj: ${ctrl.projectiles.length}</div>` +
+      `<div class="badges"><span class="badge ${phaseCls}">${snap.phase.toUpperCase()}</span>` +
+      (snap.invulnerable ? '<span class="badge b-inv">INVULNERABLE</span>' : '') +
+      (snap.inCancelWindow ? '<span class="badge b-rec">CANCEL OK</span>' : '') +
+      `</div>`;
+
+    const rem = ctrl.getBufferRemainingMs();
+    if (ctrl.buffer && rem > 0) {
+      bufLabel.textContent = `Queued: ${ctrl.buffer.action} (${Math.round(rem)} ms)`;
+      bufFill.style.width = `${(rem / 150) * 100}%`;
+    } else {
+      bufLabel.textContent = 'Empty';
+      bufFill.style.width = '0%';
+    }
+  }
+
+  function loop(ts) {
+    const dt = Math.min(100, Math.max(0, ts - lastTs));
+    lastTs = ts;
+    if (ctrl) {
+      let moveDir = 0;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) moveDir -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) moveDir += 1;
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+      const rest = restToggle || keys.has('KeyS') || keys.has('ArrowDown');
+      if (moveDir !== 0) restToggle = false;
+      ctrl.update(dt, { moveDir, run, rest });
+      render();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function init(data) {
+    atlas = data;
+    ctrl = new window.ItachiEngine.ItachiController(atlas, {
+      x: 120, groundY: GROUND_Y, y: GROUND_Y,
+      bounds: { minX: WALL_L + 10, maxX: WALL_R - 10 },
+      onEvent(ev, info) {
+        logEvent(`[${info.state} f${info.frame + 1}] ${ev}`);
+      }
+    });
+    atlasImg.onload = () => { resize(); requestAnimationFrame(loop); };
+    atlasImg.src = '../assets/' + atlas.image;
+  }
+
+  if (window.ATLAS_DATA) init(window.ATLAS_DATA);
+  else fetch('../assets/atlas.json').then(r => r.json()).then(init);
+})();
+</script>
+</body>
+</html>

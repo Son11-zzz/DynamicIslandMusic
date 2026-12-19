@@ -1,6 +1,6 @@
 {
   "name": "xs",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "productName": "Xs",
   "description": "Xs - Dynamic Island style music widget for Windows (YouTube, Spotify, ...)",
   "author": "Xs",
@@ -13,8 +13,8 @@
     "dist:portable": "electron-builder --win portable"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.1.8"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.local.xs",
@@ -31,6 +31,10 @@
       "media.exe",
       "assets/*.ico",
       "assets/*.png",
+      "assets/atlas.json",
+      "assets/backgrounds/*",
+      "!assets/debug_*.png",
+      "!assets/raw/**",
       "!build-media.ps1",
       "!media.cs",
       "!dynamic-island/**",
