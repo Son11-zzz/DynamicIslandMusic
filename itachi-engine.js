@@ -629,6 +629,64 @@
     }
 
     ctx.restore();
+
+    // Charge pose: the artwork is a single still, so crackle it with animated pixel arcs + a pulsing core
+    const lc = atlas.lightningCharge;
+    if (lc && state.anim === 'cast_lightning' && state.frame === lc.frame) {
+      drawLightningCharge(ctx, lc, ax, ay, effScale, facing, opts.time != null ? opts.time : Date.now());
+    }
+  }
+
+  // Deterministic PRNG so arcs only re-roll ~16 times per second (pixel-art flicker, not noise)
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function drawLightningCharge(ctx, lc, ax, ay, effScale, facing, timeMs) {
+    const px = Math.max(1, Math.round(effScale));            // one "native pixel" on screen
+    const cx = Math.round(ax + lc.x * effScale * facing);
+    const cy = Math.round(ay + lc.y * effScale);
+    const tick = Math.floor(timeMs / 60);
+    const rnd = mulberry32(tick * 7919 + 13);
+    const pulse = 0.5 + 0.5 * Math.sin(timeMs / 110);
+    const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    // pulsing glow rings (square pixels)
+    const r = Math.round((lc.r + 2 + pulse * 3) * effScale);
+    ctx.globalAlpha = 0.28;
+    rect(cx - r, cy - r, r * 2, r * 2, '#5fd3ff');
+    ctx.globalAlpha = 0.5;
+    const r2 = Math.round(r * 0.62);
+    rect(cx - r2, cy - r2, r2 * 2, r2 * 2, '#bff6ff');
+    ctx.globalAlpha = 1;
+    // jagged arcs radiating from the ball; they re-roll every tick
+    const arcs = 7;
+    for (let a = 0; a < arcs; a++) {
+      let ang = (a / arcs) * Math.PI * 2 + rnd() * 0.9;
+      let x = cx, y = cy;
+      const steps = 3 + Math.floor(rnd() * 5);
+      for (let i = 0; i < steps; i++) {
+        ang += (rnd() - 0.5) * 1.5;
+        const len = (2 + rnd() * 3) * effScale;
+        x += Math.cos(ang) * len;
+        y += Math.sin(ang) * len * 0.9;
+        const col = i % 3 === 0 ? '#ffffff' : (i % 3 === 1 ? '#bff6ff' : '#5fd3ff');
+        rect(Math.round(x), Math.round(y), px, px, col);
+        if (i > 0 && rnd() < 0.22) {
+          rect(Math.round(x + (rnd() - 0.5) * 6 * effScale), Math.round(y + (rnd() - 0.5) * 6 * effScale), px, px, '#ffffff');
+        }
+      }
+    }
+    // bright core, flickering size
+    const k = Math.round((1 + pulse * 2) * effScale);
+    rect(cx - k, cy - k, k * 2, k * 2, '#ffffff');
+    ctx.restore();
   }
 
   /**

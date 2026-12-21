@@ -634,6 +634,23 @@ def main():
     }
     print("fireProjectileCrop", meta["fireProjectileCrop"], "offset", meta["fireProjectileOffset"])
 
+    # Lightning charge pose: locate the glowing ball so the engine can animate crackling arcs around it
+    cl = meta["animations"]["cast_lightning"]
+    hf = cl["frames"][cl["hold"]["frame"]]
+    cell = atlas[hf["y"]:hf["y"] + hf["h"], hf["x"]:hf["x"] + hf["w"]]
+    cr, cg, cb = (cell[:, :, i].astype(np.int16) for i in range(3))
+    glow = (cell[:, :, 3] > 127) & (cb >= 215) & (cg >= 190) & (cr >= 150)
+    gy, gx = np.where(glow)
+    if len(gx) < 4:
+        raise RuntimeError("cast_lightning charge frame: glowing ball not found")
+    meta["lightningCharge"] = {
+        "frame": cl["hold"]["frame"],
+        "x": int(round(gx.mean())) - cl["anchor"]["x"],   # ball centre relative to feet anchor (native px)
+        "y": int(round(gy.mean())) - cl["anchor"]["y"],
+        "r": int(max(3, round(math.sqrt(len(gx) / math.pi)))),
+    }
+    print("lightningCharge", meta["lightningCharge"])
+
     Image.fromarray(atlas).save(os.path.join(ASSETS_DIR, "atlas.png"), "PNG")
     with open(os.path.join(ASSETS_DIR, "atlas.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2)

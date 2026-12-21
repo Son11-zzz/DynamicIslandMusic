@@ -716,5 +716,11 @@
   "fireProjectileOffset": {
     "x": 17.2,
     "y": -31.5
+  },
+  "lightningCharge": {
+    "frame": 2,
+    "x": -7,
+    "y": -21,
+    "r": 8
   }
 }

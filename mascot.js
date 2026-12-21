@@ -112,6 +112,7 @@
 
     window.ItachiEngine.drawItachiCanvas(itCtx, itachiAtlas, itachiImg, snap, ax, ay, renderScale, {
       exactScale: true,
+      time: now,
       shakeX,
       shakeY,
       drawShadow: stateInfo.mode === 'ground',
@@ -123,7 +124,8 @@
       window.ItachiEngine.drawFireProjectile(itCtx, itachiAtlas, itachiImg, p, ax + p.x * renderScale, ay + p.y * renderScale, renderScale, { exactScale: true });
     }
 
-    if (itachiProjs.length > 0 || now < itachiShakeUntil) {
+    const charging = !!(itachiAtlas.lightningCharge && snap.anim === 'cast_lightning' && snap.frame === itachiAtlas.lightningCharge.frame);
+    if (itachiProjs.length > 0 || now < itachiShakeUntil || charging) {
       if (!itachiRaf) {
         itachiRaf = requestAnimationFrame(ts => {
           itachiRaf = 0;
