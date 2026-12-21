@@ -1,334 +1,513 @@
 window.ATLAS_DATA = {
   "image": "atlas.png",
   "size": {
-    "w": 1750,
-    "h": 811
+    "w": 920,
+    "h": 812
   },
   "nativeStandingHeight": 88,
   "logicalStandingHeight": 44,
-  "fireProjectileCrop": {
-    "x": 65,
-    "y": 16,
-    "w": 78,
-    "h": 62
-  },
   "animations": {
     "idle": {
-      "cellWidth": 50,
-      "cellHeight": 92,
+      "cellWidth": 34,
+      "cellHeight": 88,
       "anchor": {
-        "x": 24,
-        "y": 89
+        "x": 17,
+        "y": 88
       },
       "loop": true,
       "committed": false,
       "cancelWindowFrame": null,
       "invulnerableFrames": null,
       "holdSegment": null,
+      "hold": null,
       "sequence": null,
-      "sourceScale": 1.0682,
+      "loopFrom": null,
+      "sourceScale": 3.9659,
       "events": {},
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 50,
-          "h": 92,
+          "w": 34,
+          "h": 88,
           "duration": 200
         }
       ]
     },
     "walk": {
-      "cellWidth": 53,
-      "cellHeight": 93,
+      "cellWidth": 45,
+      "cellHeight": 89,
       "anchor": {
-        "x": 27,
-        "y": 90
+        "x": 21,
+        "y": 88
       },
       "loop": true,
       "committed": false,
       "cancelWindowFrame": null,
       "invulnerableFrames": null,
       "holdSegment": null,
+      "hold": null,
       "sequence": null,
-      "sourceScale": 1.2386,
+      "loopFrom": null,
+      "sourceScale": 3.9659,
       "events": {},
       "frames": [
         {
           "x": 0,
-          "y": 92,
-          "w": 53,
-          "h": 93,
+          "y": 88,
+          "w": 45,
+          "h": 89,
           "duration": 100
         },
         {
-          "x": 53,
-          "y": 92,
-          "w": 53,
-          "h": 93,
+          "x": 45,
+          "y": 88,
+          "w": 45,
+          "h": 89,
           "duration": 100
         },
         {
-          "x": 106,
-          "y": 92,
-          "w": 53,
-          "h": 93,
+          "x": 90,
+          "y": 88,
+          "w": 45,
+          "h": 89,
           "duration": 100
         },
         {
-          "x": 159,
-          "y": 92,
-          "w": 53,
-          "h": 93,
+          "x": 135,
+          "y": 88,
+          "w": 45,
+          "h": 89,
           "duration": 100
         },
         {
-          "x": 212,
-          "y": 92,
-          "w": 53,
-          "h": 93,
+          "x": 180,
+          "y": 88,
+          "w": 45,
+          "h": 89,
           "duration": 100
         },
         {
-          "x": 265,
-          "y": 92,
-          "w": 53,
-          "h": 93,
+          "x": 225,
+          "y": 88,
+          "w": 45,
+          "h": 89,
+          "duration": 100
+        },
+        {
+          "x": 270,
+          "y": 88,
+          "w": 45,
+          "h": 89,
+          "duration": 100
+        },
+        {
+          "x": 315,
+          "y": 88,
+          "w": 45,
+          "h": 89,
           "duration": 100
         }
       ]
     },
     "run": {
-      "cellWidth": 140,
-      "cellHeight": 77,
+      "cellWidth": 64,
+      "cellHeight": 85,
       "anchor": {
-        "x": 75,
-        "y": 74
+        "x": 31,
+        "y": 84
       },
       "loop": true,
       "committed": false,
       "cancelWindowFrame": null,
       "invulnerableFrames": null,
       "holdSegment": null,
+      "hold": null,
       "sequence": null,
-      "sourceScale": 1.0682,
+      "loopFrom": null,
+      "sourceScale": 3.9659,
       "events": {},
       "frames": [
         {
           "x": 0,
-          "y": 185,
-          "w": 140,
-          "h": 77,
+          "y": 177,
+          "w": 64,
+          "h": 85,
+          "duration": 65
+        },
+        {
+          "x": 64,
+          "y": 177,
+          "w": 64,
+          "h": 85,
+          "duration": 65
+        },
+        {
+          "x": 128,
+          "y": 177,
+          "w": 64,
+          "h": 85,
+          "duration": 65
+        },
+        {
+          "x": 192,
+          "y": 177,
+          "w": 64,
+          "h": 85,
+          "duration": 65
+        },
+        {
+          "x": 256,
+          "y": 177,
+          "w": 64,
+          "h": 85,
+          "duration": 65
+        },
+        {
+          "x": 320,
+          "y": 177,
+          "w": 64,
+          "h": 85,
+          "duration": 65
+        },
+        {
+          "x": 384,
+          "y": 177,
+          "w": 64,
+          "h": 85,
+          "duration": 65
+        },
+        {
+          "x": 448,
+          "y": 177,
+          "w": 64,
+          "h": 85,
+          "duration": 65
+        }
+      ]
+    },
+    "dash": {
+      "cellWidth": 103,
+      "cellHeight": 89,
+      "anchor": {
+        "x": 44,
+        "y": 88
+      },
+      "loop": false,
+      "committed": true,
+      "cancelWindowFrame": 4,
+      "invulnerableFrames": null,
+      "holdSegment": null,
+      "hold": null,
+      "sequence": null,
+      "loopFrom": null,
+      "sourceScale": 3.9659,
+      "events": {
+        "1": [
+          "dashBurst"
+        ]
+      },
+      "frames": [
+        {
+          "x": 0,
+          "y": 262,
+          "w": 103,
+          "h": 89,
+          "duration": 110
+        },
+        {
+          "x": 103,
+          "y": 262,
+          "w": 103,
+          "h": 89,
           "duration": 70
         },
         {
-          "x": 140,
-          "y": 185,
-          "w": 140,
-          "h": 77,
-          "duration": 70
+          "x": 206,
+          "y": 262,
+          "w": 103,
+          "h": 89,
+          "duration": 80
         },
         {
-          "x": 280,
-          "y": 185,
-          "w": 140,
-          "h": 77,
-          "duration": 70
+          "x": 309,
+          "y": 262,
+          "w": 103,
+          "h": 89,
+          "duration": 80
         },
         {
-          "x": 420,
-          "y": 185,
-          "w": 140,
-          "h": 77,
-          "duration": 70
+          "x": 412,
+          "y": 262,
+          "w": 103,
+          "h": 89,
+          "duration": 100
         },
         {
-          "x": 560,
-          "y": 185,
-          "w": 140,
-          "h": 77,
-          "duration": 70
-        },
-        {
-          "x": 700,
-          "y": 185,
-          "w": 140,
-          "h": 77,
-          "duration": 70
+          "x": 515,
+          "y": 262,
+          "w": 103,
+          "h": 89,
+          "duration": 120
         }
       ]
     },
     "jump": {
-      "cellWidth": 91,
-      "cellHeight": 83,
+      "cellWidth": 75,
+      "cellHeight": 101,
       "anchor": {
-        "x": 48,
-        "y": 80
+        "x": 34,
+        "y": 100
       },
       "loop": false,
       "committed": false,
       "cancelWindowFrame": null,
       "invulnerableFrames": null,
       "holdSegment": null,
+      "hold": null,
       "sequence": null,
-      "sourceScale": 1.0682,
+      "loopFrom": null,
+      "sourceScale": 3.9659,
       "events": {},
       "frames": [
         {
           "x": 0,
-          "y": 262,
-          "w": 91,
-          "h": 83,
+          "y": 351,
+          "w": 75,
+          "h": 101,
           "duration": 80
         },
         {
-          "x": 91,
-          "y": 262,
-          "w": 91,
-          "h": 83,
-          "duration": 100
+          "x": 75,
+          "y": 351,
+          "w": 75,
+          "h": 101,
+          "duration": 80
         },
         {
-          "x": 182,
-          "y": 262,
-          "w": 91,
-          "h": 83,
-          "duration": 100
+          "x": 150,
+          "y": 351,
+          "w": 75,
+          "h": 101,
+          "duration": 80
         },
         {
-          "x": 273,
-          "y": 262,
-          "w": 91,
-          "h": 83,
-          "duration": 100
+          "x": 225,
+          "y": 351,
+          "w": 75,
+          "h": 101,
+          "duration": 80
         },
         {
-          "x": 364,
-          "y": 262,
-          "w": 91,
-          "h": 83,
-          "duration": 100
+          "x": 300,
+          "y": 351,
+          "w": 75,
+          "h": 101,
+          "duration": 80
         },
         {
-          "x": 455,
-          "y": 262,
-          "w": 91,
-          "h": 83,
-          "duration": 100
+          "x": 375,
+          "y": 351,
+          "w": 75,
+          "h": 101,
+          "duration": 80
         }
       ]
     },
-    "rest": {
-      "cellWidth": 87,
-      "cellHeight": 69,
+    "fall": {
+      "cellWidth": 63,
+      "cellHeight": 91,
       "anchor": {
-        "x": 44,
-        "y": 66
+        "x": 30,
+        "y": 91
       },
       "loop": true,
       "committed": false,
       "cancelWindowFrame": null,
       "invulnerableFrames": null,
       "holdSegment": null,
+      "hold": null,
       "sequence": [
         0,
+        1,
         2,
         3,
-        6,
-        7,
         4,
-        3,
-        5,
-        6,
-        7,
-        3,
-        2,
-        0,
-        2,
-        3,
-        6,
-        4,
-        7,
-        2,
-        1
+        5
       ],
-      "sourceScale": 1.0682,
+      "loopFrom": 2,
+      "sourceScale": 3.9659,
       "events": {},
       "frames": [
         {
           "x": 0,
-          "y": 345,
-          "w": 87,
-          "h": 69,
-          "duration": 600
+          "y": 452,
+          "w": 63,
+          "h": 91,
+          "duration": 90
         },
         {
-          "x": 87,
-          "y": 345,
-          "w": 87,
-          "h": 69,
-          "duration": 1800
+          "x": 63,
+          "y": 452,
+          "w": 63,
+          "h": 91,
+          "duration": 90
         },
         {
-          "x": 174,
-          "y": 345,
-          "w": 87,
-          "h": 69,
-          "duration": 580
+          "x": 126,
+          "y": 452,
+          "w": 63,
+          "h": 91,
+          "duration": 80
         },
         {
-          "x": 261,
-          "y": 345,
-          "w": 87,
-          "h": 69,
-          "duration": 620
+          "x": 189,
+          "y": 452,
+          "w": 63,
+          "h": 91,
+          "duration": 80
         },
         {
-          "x": 348,
-          "y": 345,
-          "w": 87,
-          "h": 69,
-          "duration": 540
+          "x": 252,
+          "y": 452,
+          "w": 63,
+          "h": 91,
+          "duration": 80
         },
         {
-          "x": 435,
-          "y": 345,
-          "w": 87,
-          "h": 69,
-          "duration": 480
+          "x": 315,
+          "y": 452,
+          "w": 63,
+          "h": 91,
+          "duration": 80
         },
         {
-          "x": 522,
-          "y": 345,
-          "w": 87,
-          "h": 69,
-          "duration": 620
+          "x": 378,
+          "y": 452,
+          "w": 63,
+          "h": 91,
+          "duration": 110
         },
         {
-          "x": 609,
-          "y": 345,
-          "w": 87,
-          "h": 69,
-          "duration": 600
+          "x": 441,
+          "y": 452,
+          "w": 63,
+          "h": 91,
+          "duration": 110
+        }
+      ]
+    },
+    "rest": {
+      "cellWidth": 63,
+      "cellHeight": 88,
+      "anchor": {
+        "x": 31,
+        "y": 88
+      },
+      "loop": true,
+      "committed": false,
+      "cancelWindowFrame": null,
+      "invulnerableFrames": null,
+      "holdSegment": null,
+      "hold": null,
+      "sequence": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        6,
+        5,
+        4,
+        3
+      ],
+      "loopFrom": 3,
+      "sourceScale": 3.9659,
+      "events": {},
+      "frames": [
+        {
+          "x": 0,
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 170
+        },
+        {
+          "x": 63,
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 170
+        },
+        {
+          "x": 126,
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 200
+        },
+        {
+          "x": 189,
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 800
+        },
+        {
+          "x": 252,
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 650
+        },
+        {
+          "x": 315,
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 650
+        },
+        {
+          "x": 378,
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 650
+        },
+        {
+          "x": 441,
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 650
         }
       ]
     },
     "cast_lightning": {
-      "cellWidth": 160,
-      "cellHeight": 92,
+      "cellWidth": 125,
+      "cellHeight": 89,
       "anchor": {
-        "x": 30,
-        "y": 89
+        "x": 39,
+        "y": 88
       },
       "loop": false,
       "committed": true,
       "cancelWindowFrame": 6,
       "invulnerableFrames": null,
       "holdSegment": null,
+      "hold": {
+        "frame": 2,
+        "minMs": 1000,
+        "maxMs": 2000
+      },
       "sequence": null,
-      "sourceScale": 1.0682,
+      "loopFrom": null,
+      "sourceScale": 3.9659,
       "events": {
-        "3": [
+        "4": [
           "spawnHitbox"
         ],
         "5": [
@@ -338,151 +517,71 @@ window.ATLAS_DATA = {
       "frames": [
         {
           "x": 0,
-          "y": 414,
-          "w": 160,
-          "h": 92,
-          "duration": 80
+          "y": 631,
+          "w": 125,
+          "h": 89,
+          "duration": 100
         },
         {
-          "x": 160,
-          "y": 414,
-          "w": 160,
-          "h": 92,
-          "duration": 120
-        },
-        {
-          "x": 320,
-          "y": 414,
-          "w": 160,
-          "h": 92,
-          "duration": 90
-        },
-        {
-          "x": 480,
-          "y": 414,
-          "w": 160,
-          "h": 92,
-          "duration": 70
-        },
-        {
-          "x": 640,
-          "y": 414,
-          "w": 160,
-          "h": 92,
-          "duration": 70
-        },
-        {
-          "x": 800,
-          "y": 414,
-          "w": 160,
-          "h": 92,
-          "duration": 90
-        },
-        {
-          "x": 960,
-          "y": 414,
-          "w": 160,
-          "h": 92,
+          "x": 125,
+          "y": 631,
+          "w": 125,
+          "h": 89,
           "duration": 130
-        }
-      ]
-    },
-    "idle_bat": {
-      "cellWidth": 84,
-      "cellHeight": 100,
-      "anchor": {
-        "x": 29,
-        "y": 97
-      },
-      "loop": false,
-      "committed": false,
-      "cancelWindowFrame": null,
-      "invulnerableFrames": null,
-      "holdSegment": {
-        "frames": [
-          3,
-          4
-        ],
-        "minMs": 2000,
-        "maxMs": 4000,
-        "stepMs": 480
-      },
-      "sequence": null,
-      "sourceScale": 1.1136,
-      "events": {},
-      "frames": [
+        },
         {
-          "x": 0,
-          "y": 506,
-          "w": 84,
-          "h": 100,
+          "x": 250,
+          "y": 631,
+          "w": 125,
+          "h": 89,
           "duration": 140
         },
         {
-          "x": 84,
-          "y": 506,
-          "w": 84,
-          "h": 100,
-          "duration": 140
+          "x": 375,
+          "y": 631,
+          "w": 125,
+          "h": 89,
+          "duration": 320
         },
         {
-          "x": 168,
-          "y": 506,
-          "w": 84,
-          "h": 100,
-          "duration": 140
+          "x": 500,
+          "y": 631,
+          "w": 125,
+          "h": 89,
+          "duration": 110
         },
         {
-          "x": 252,
-          "y": 506,
-          "w": 84,
-          "h": 100,
-          "duration": 140
+          "x": 625,
+          "y": 631,
+          "w": 125,
+          "h": 89,
+          "duration": 130
         },
         {
-          "x": 336,
-          "y": 506,
-          "w": 84,
-          "h": 100,
-          "duration": 140
-        },
-        {
-          "x": 420,
-          "y": 506,
-          "w": 84,
-          "h": 100,
-          "duration": 140
-        },
-        {
-          "x": 504,
-          "y": 506,
-          "w": 84,
-          "h": 100,
-          "duration": 140
-        },
-        {
-          "x": 588,
-          "y": 506,
-          "w": 84,
-          "h": 100,
-          "duration": 140
+          "x": 750,
+          "y": 631,
+          "w": 125,
+          "h": 89,
+          "duration": 170
         }
       ]
     },
     "fire_breath": {
-      "cellWidth": 175,
-      "cellHeight": 106,
+      "cellWidth": 92,
+      "cellHeight": 92,
       "anchor": {
-        "x": 32,
-        "y": 103
+        "x": 23,
+        "y": 92
       },
       "loop": false,
       "committed": true,
       "cancelWindowFrame": 9,
       "invulnerableFrames": null,
       "holdSegment": null,
+      "hold": null,
       "sequence": null,
-      "sourceScale": 1.0227,
+      "loopFrom": null,
+      "sourceScale": 3.9659,
       "events": {
         "6": [
           "spawnHitbox",
@@ -496,208 +595,126 @@ window.ATLAS_DATA = {
       "frames": [
         {
           "x": 0,
-          "y": 606,
-          "w": 175,
-          "h": 106,
-          "duration": 80
+          "y": 720,
+          "w": 92,
+          "h": 92,
+          "duration": 90
         },
         {
-          "x": 175,
-          "y": 606,
-          "w": 175,
-          "h": 106,
+          "x": 92,
+          "y": 720,
+          "w": 92,
+          "h": 92,
           "duration": 100
         },
         {
-          "x": 350,
-          "y": 606,
-          "w": 175,
-          "h": 106,
-          "duration": 140
+          "x": 184,
+          "y": 720,
+          "w": 92,
+          "h": 92,
+          "duration": 130
         },
         {
-          "x": 525,
-          "y": 606,
-          "w": 175,
-          "h": 106,
-          "duration": 160
+          "x": 276,
+          "y": 720,
+          "w": 92,
+          "h": 92,
+          "duration": 120
         },
         {
-          "x": 700,
-          "y": 606,
-          "w": 175,
-          "h": 106,
-          "duration": 80
-        },
-        {
-          "x": 875,
-          "y": 606,
-          "w": 175,
-          "h": 106,
-          "duration": 70
-        },
-        {
-          "x": 1050,
-          "y": 606,
-          "w": 175,
-          "h": 106,
-          "duration": 160
-        },
-        {
-          "x": 1225,
-          "y": 606,
-          "w": 175,
-          "h": 106,
-          "duration": 100
-        },
-        {
-          "x": 1400,
-          "y": 606,
-          "w": 175,
-          "h": 106,
+          "x": 368,
+          "y": 720,
+          "w": 92,
+          "h": 92,
           "duration": 110
         },
         {
-          "x": 1575,
-          "y": 606,
-          "w": 175,
-          "h": 106,
-          "duration": 120
+          "x": 460,
+          "y": 720,
+          "w": 92,
+          "h": 92,
+          "duration": 90
+        },
+        {
+          "x": 552,
+          "y": 720,
+          "w": 92,
+          "h": 92,
+          "duration": 140
+        },
+        {
+          "x": 644,
+          "y": 720,
+          "w": 92,
+          "h": 92,
+          "duration": 160
+        },
+        {
+          "x": 736,
+          "y": 720,
+          "w": 92,
+          "h": 92,
+          "duration": 160
+        },
+        {
+          "x": 828,
+          "y": 720,
+          "w": 92,
+          "h": 92,
+          "duration": 100
         }
       ]
     },
-    "teleport": {
-      "cellWidth": 81,
-      "cellHeight": 99,
+    "getup": {
+      "cellWidth": 63,
+      "cellHeight": 88,
       "anchor": {
-        "x": 39,
-        "y": 95
+        "x": 31,
+        "y": 88
       },
       "loop": false,
-      "committed": true,
-      "cancelWindowFrame": 13,
-      "invulnerableFrames": [
-        3,
-        10
-      ],
+      "committed": false,
+      "cancelWindowFrame": null,
+      "invulnerableFrames": null,
       "holdSegment": null,
+      "hold": null,
       "sequence": null,
-      "sourceScale": 1.0227,
-      "events": {
-        "5": [
-          "hideShadow",
-          "disableCollision"
-        ],
-        "7": [
-          "teleportMove"
-        ],
-        "9": [
-          "reappear"
-        ],
-        "12": [
-          "enableCollision"
-        ]
-      },
+      "loopFrom": null,
+      "sourceScale": 3.9659,
+      "events": {},
       "frames": [
         {
+          "x": 126,
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 140
+        },
+        {
+          "x": 63,
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 140
+        },
+        {
           "x": 0,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 100
-        },
-        {
-          "x": 81,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 70
-        },
-        {
-          "x": 162,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 70
-        },
-        {
-          "x": 243,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 70
-        },
-        {
-          "x": 324,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 70
-        },
-        {
-          "x": 405,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 80
-        },
-        {
-          "x": 486,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 80
-        },
-        {
-          "x": 567,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 90
-        },
-        {
-          "x": 648,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 90
-        },
-        {
-          "x": 729,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 80
-        },
-        {
-          "x": 810,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 70
-        },
-        {
-          "x": 891,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 70
-        },
-        {
-          "x": 972,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 90
-        },
-        {
-          "x": 1053,
-          "y": 712,
-          "w": 81,
-          "h": 99,
-          "duration": 120
+          "y": 543,
+          "w": 63,
+          "h": 88,
+          "duration": 140
         }
       ]
     }
+  },
+  "fireProjectileCrop": {
+    "x": 37,
+    "y": 12,
+    "w": 41,
+    "h": 34
+  },
+  "fireProjectileOffset": {
+    "x": 17.2,
+    "y": -31.5
   }
 };

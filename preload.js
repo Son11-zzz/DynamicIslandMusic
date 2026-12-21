@@ -12,7 +12,6 @@ contextBridge.exposeInMainWorld('musicApi', {
   islandDragEnd: () => ipcRenderer.send('island-drag-end'),
   islandState: s => ipcRenderer.send('island-state', s),
   onCollapse: cb => ipcRenderer.on('collapse', () => cb()),
-  onMascotHover: cb => ipcRenderer.on('mascot-hover', (_e, v) => cb(v)),
   setVisible: v => ipcRenderer.send('visible', v),
   setIgnore: v => ipcRenderer.send('ignore', v)
 });

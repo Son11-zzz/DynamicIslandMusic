@@ -6,7 +6,6 @@ contextBridge.exposeInMainWorld('mascotApi', {
   ping: () => ipcRenderer.send('m-ping'),
   drop: () => ipcRenderer.send('m-drop'),
   recall: () => ipcRenderer.send('m-recall'),
-  hover: v => ipcRenderer.send('m-hover', v),
   ignore: v => ipcRenderer.send('m-ignore', v),
   action: name => ipcRenderer.send('m-action', name)
 });

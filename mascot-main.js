@@ -22,14 +22,13 @@ module.exports = function createMascot(ctx) {
   const M = {
     mode: 'stand', x: 0, y: 0, vx: 0, vy: 0, s: DS, until: 0, dir: 1, init: false, ph: 0, t0: 0, tx: 0, fellFrom: 0, since: 0,
     thr: { x: 0, y: 0, vx: 0, vy: 0 }, slashUntil: 0, landUntil: 0, slashAt: 0, groomAt: 0, groomUntil: 0, jx: 0, jy: 0, jdur: 750,
-    restPhase: 'none', restUntil: 0, restSide: 'right', gAct: 'idle', actUntil: 0,
-    teleRecall: false, teleMoved: false
+    restPhase: 'none', restUntil: 0, restSide: 'right', gAct: 'idle', actUntil: 0
   };
   let sentKey = '', shown = false, lastBounds = '', hideTimer = null, lastChar = '';
 
   // Dedicated Phase 2-5 Itachi animation/state-machine controller
   const itFx = { noteHitSeq: 0, noteHitKind: 'lightning', projSeq: 0, shakeSeq: 0 };
-  const itAI = { moveDir: 0, run: false, until: 0, skillCooldown: 0, restUntil: 0, skillBag: [], lastSkill: '' };
+  const itAI = { moveDir: 0, run: false, until: 0, skillCooldown: 0, skillBag: [], lastSkill: '' };
   function shuffleArr(arr) {
     for (let i = arr.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -37,9 +36,10 @@ module.exports = function createMascot(ctx) {
     }
     return arr;
   }
+  // Rest (sitting) is NOT a skill: Itachi only sits when no music is playing.
   function nextAutonomousSkill(span) {
     if (!itAI.skillBag.length) {
-      itAI.skillBag = shuffleArr(['cast_lightning', 'fire_breath', 'teleport', 'jump', 'rest']);
+      itAI.skillBag = shuffleArr(['cast_lightning', 'fire_breath', 'dash', 'jump']);
       if (itAI.skillBag.length > 1 && itAI.skillBag[itAI.skillBag.length - 1] === itAI.lastSkill) {
         const tmp = itAI.skillBag[0];
         itAI.skillBag[0] = itAI.skillBag[itAI.skillBag.length - 1];
@@ -47,7 +47,7 @@ module.exports = function createMascot(ctx) {
       }
     }
     let pick = itAI.skillBag.pop();
-    if (pick === 'teleport' && span <= 20) pick = 'cast_lightning';
+    if (pick === 'dash' && span <= 30) pick = 'jump';
     itAI.lastSkill = pick;
     return pick;
   }
@@ -59,7 +59,6 @@ module.exports = function createMascot(ctx) {
     runSpeed: 105,
     accel: 320,
     decel: 420,
-    teleportDistance: 95,
     onEvent(ev, info) {
       if (ev === 'spawnHitbox') {
         itFx.noteHitSeq++;
@@ -76,7 +75,6 @@ module.exports = function createMascot(ctx) {
     itAI.run = false;
     itAI.until = now + rnd(2600, 4400);
     itAI.skillCooldown = now + rnd(4200, 7200);
-    itAI.restUntil = 0;
     itachiCtrl.vx = 0;
     itachiCtrl.vy = 0;
     itachiCtrl.buffer = null;
@@ -96,7 +94,8 @@ module.exports = function createMascot(ctx) {
       else itachiCtrl.setBounds(d.minX, d.maxX);
       itachiCtrl.groundY = d.y;
       itachiCtrl.cfg.jumpVy = -185;
-      itachiCtrl.cfg.teleportDistance = clamp(span * 0.65, 24, 95);
+      itachiCtrl.cfg.dashSpeed = clamp(span * 0.9, 60, 130);
+      itachiCtrl.cfg.dashDecel = 330;
       if (itachiCtrl.state !== 'jump') {
         itachiCtrl.y = d.y;
         itachiCtrl.onGround = true;
@@ -105,7 +104,8 @@ module.exports = function createMascot(ctx) {
       itachiCtrl.setBounds(minGX, maxGX);
       itachiCtrl.groundY = ground;
       itachiCtrl.cfg.jumpVy = -315;
-      itachiCtrl.cfg.teleportDistance = 105;
+      itachiCtrl.cfg.dashSpeed = 240;
+      itachiCtrl.cfg.dashDecel = 480;
       if (itachiCtrl.state !== 'jump') {
         itachiCtrl.y = ground;
         itachiCtrl.onGround = true;
@@ -117,10 +117,9 @@ module.exports = function createMascot(ctx) {
     let moveDir = 0, run = false, rest = false;
 
     if (!playing) {
-      // Never interrupt an active committed skill; rest only after it finishes
+      // No music: the only time he sits down. Never interrupt an active committed skill; rest after it finishes
       itAI.moveDir = 0;
       itAI.run = false;
-      itAI.restUntil = 0;
       rest = !committed && itachiCtrl.state !== 'jump';
     } else if (chasing) {
       // Island moved away: dash smoothly back into view without firing skills
@@ -128,13 +127,7 @@ module.exports = function createMascot(ctx) {
       run = true;
       itAI.moveDir = 0;
       itAI.run = false;
-      itAI.restUntil = 0;
-    } else if (now < itAI.restUntil) {
-      // Autonomous seated rest break while playing
-      itAI.moveDir = 0;
-      itAI.run = false;
-      rest = !committed && itachiCtrl.state !== 'jump';
-    } else if (!committed && itachiCtrl.state !== 'idle_bat' && itachiCtrl.state !== 'jump') {
+    } else if (!committed && itachiCtrl.state !== 'jump' && itachiCtrl.state !== 'getup') {
       if (now >= itAI.until) {
         if (itAI.moveDir !== 0) {
           // After walking/running, ALWAYS return to calm idle pause
@@ -144,21 +137,14 @@ module.exports = function createMascot(ctx) {
         } else {
           const r = Math.random();
           if (now >= itAI.skillCooldown && r < 0.56) {
-            // Shuffle-bag guarantees ALL states (lightning, fire, teleport, jump, rest) appear naturally
+            // Shuffle-bag guarantees ALL moves (lightning, fire, dash, jump) appear naturally
             const skill = nextAutonomousSkill(span);
-            if (skill === 'rest') {
-              itAI.restUntil = now + rnd(3600, 6200);
-              itAI.skillCooldown = itAI.restUntil + rnd(6500, 11500);
-              itAI.until = itAI.restUntil + rnd(2600, 4400);
-              rest = true;
-            } else {
-              if (skill === 'cast_lightning' || skill === 'fire_breath' || skill === 'teleport') {
-                faceOpenSide(M.x, itachiCtrl.bounds.minX, itachiCtrl.bounds.maxX);
-              }
-              itachiCtrl.queueAction(skill);
-              itAI.skillCooldown = now + rnd(6500, 11500);
-              itAI.until = now + rnd(3400, 5800);
+            if (skill === 'cast_lightning' || skill === 'fire_breath' || skill === 'dash') {
+              faceOpenSide(M.x, itachiCtrl.bounds.minX, itachiCtrl.bounds.maxX);
             }
+            itachiCtrl.queueAction(skill);
+            itAI.skillCooldown = now + rnd(6500, 11500);
+            itAI.until = now + rnd(3400, 5800);
           } else if (r < 0.84 && span > 18) {
             const leftSpace = M.x - itachiCtrl.bounds.minX;
             const rightSpace = itachiCtrl.bounds.maxX - M.x;
@@ -181,7 +167,7 @@ module.exports = function createMascot(ctx) {
       }
     }
 
-    itachiCtrl.update(dtMs, { moveDir, run, rest, disableAmbientBat: !playing || chasing || rest });
+    itachiCtrl.update(dtMs, { moveDir, run, rest });
     M.x = clamp(itachiCtrl.x, itachiCtrl.bounds.minX, itachiCtrl.bounds.maxX);
     if (itachiCtrl.state === 'jump') {
       M.y = Math.max(minY, itachiCtrl.y);
@@ -190,18 +176,27 @@ module.exports = function createMascot(ctx) {
     M.dir = itachiCtrl.facing;
     M.mode = docked ? (Math.abs(itachiCtrl.vx) > 4 ? 'walk' : 'stand') : 'ground';
   }
+  // Falling off the island: 0-1 step off, 2-5 cloak flutter loop (wind from below), 6-7 slowing before touchdown
+  function itachiFallFrame(now, heightToGround) {
+    const t = now - M.t0;
+    if (heightToGround < 28) return 7;
+    if (heightToGround < 70) return 6;
+    if (t < 90) return 0;
+    if (t < 180) return 1;
+    return 2 + (Math.floor((t - 180) / 85) % 4);
+  }
   function triggerItachiAction(action) {
     if (!isItachi()) return false;
     if (M.mode !== 'stand' && M.mode !== 'walk' && M.mode !== 'ground') return false;
     let act = action || 'random';
     if (act === 'random') {
-      const pool = ['cast_lightning', 'fire_breath', 'teleport', 'jump'];
+      const pool = ['cast_lightning', 'fire_breath', 'dash', 'jump'];
       act = pool[Math.floor(Math.random() * pool.length)];
     }
-    if (act === 'cast_lightning' || act === 'fire_breath' || act === 'teleport') {
+    if (act === 'rest' && ctx.island.playing) return false;   // rest is only for when no music is playing
+    if (act === 'cast_lightning' || act === 'fire_breath' || act === 'dash') {
       faceOpenSide(M.x, itachiCtrl.bounds.minX, itachiCtrl.bounds.maxX);
     }
-    itAI.restUntil = 0;
     const ok = itachiCtrl.queueAction(act);
     itAI.moveDir = 0;
     itAI.run = false;
@@ -463,27 +458,12 @@ module.exports = function createMascot(ctx) {
     const now = Date.now();
     M.mode = 'rocket'; M.s = OS; M.ph = 0; M.t0 = now; M.since = now;
     M.landUntil = 0; M.slashUntil = 0; M.slashAt = 0; M.groomAt = 0; M.groomUntil = 0; M.restPhase = 'none'; M.gAct = 'idle';
-    M.teleRecall = isItachi() && Math.random() < 0.5;
-    M.teleMoved = false;
-    if (M.teleRecall) {
-      itachiCtrl.vx = 0;
-      itachiCtrl.vy = 0;
-      itachiCtrl.buffer = null;
-      itachiCtrl.activeHitbox = null;
-      itachiCtrl.projectiles = [];
-      itachiCtrl.state = 'teleport';
-      itachiCtrl.frameIndex = 0;
-      itachiCtrl.frameElapsed = 0;
-      itachiCtrl.shadowVisible = true;
-      itachiCtrl.collisionEnabled = true;
-    }
     M.until = now + (isItachi() ? 240 : (isSamurai() || isCat()) ? 200 : 650);
   }
   function dockNow(d) {
     M.mode = 'stand'; M.s = DS; M.vx = M.vy = 0; M.until = Date.now() + (isItachi() ? rnd(3000, 5000) : 1200);
     M.x = clamp(M.x, d.minX, d.maxX);
     M.slashUntil = 0; M.landUntil = 0; M.slashAt = 0; M.groomAt = 0; M.groomUntil = 0; M.restPhase = 'none'; M.gAct = 'idle';
-    M.teleRecall = false; M.teleMoved = false;
     if (isItachi()) resetItachiAI(Date.now());
   }
 
@@ -649,29 +629,6 @@ module.exports = function createMascot(ctx) {
         const tx = clamp(M.x, d.minX, d.maxX), ty = d.y;
         const cx = (d.r.left + d.r.right) / 2 - SPW / 2;
         const gx = clamp(cx, d.minX, d.maxX);
-        if (itachi && M.teleRecall) {
-          itachiCtrl.setBounds(M.x, M.x);
-          itachiCtrl.x = M.x;
-          itachiCtrl.groundY = M.y;
-          itachiCtrl.y = M.y;
-          itachiCtrl.onGround = true;
-          itachiCtrl.update(dt * 1000, { moveDir: 0, run: false, rest: false, disableAmbientBat: true });
-          if (!M.teleMoved && (itachiCtrl.frameIndex >= 7 || itachiCtrl.state !== 'teleport')) {
-            M.teleMoved = true;
-            M.x = gx;
-            M.y = ty;
-            M.s = DS;
-          } else if (M.teleMoved) {
-            M.x = gx;
-            M.y = ty;
-            M.s = DS;
-          }
-          if (itachiCtrl.state !== 'teleport' || now - M.since > 20000) {
-            M.x = gx; M.y = ty; dockNow(d);
-          }
-          void tx;
-          break;
-        }
         if (isSamurai() || isCat() || isItachi()) {
           M.s = OS;
           if (M.ph === 0) {
@@ -752,7 +709,6 @@ module.exports = function createMascot(ctx) {
     const furShake = cat && now < M.slashUntil && now >= M.landUntil;
     const groom = cat && now < M.groomUntil && now >= M.landUntil && !furShake;
     const lightning = itachi && itachiCtrl.state === 'cast_lightning';
-    const bat = itachi && itachiCtrl.state === 'idle_bat';
     const crouch = (sam || cat || itachi) && ((M.mode === 'rocket' && M.ph === 0) || (M.mode === 'ground' && now < M.landUntil));
     const dash = itachi && docked && chasing;
     let jumpCol = 2;
@@ -767,15 +723,9 @@ module.exports = function createMascot(ctx) {
       let facing = itachiCtrl.facing;
       let shadowVisible = itachiCtrl.shadowVisible;
       let invulnerable = itachiCtrl.isInvulnerable();
-      if (M.mode === 'drag') { anim = 'jump'; frame = 3; facing = M.dir; shadowVisible = false; invulnerable = false; }
-      else if (M.mode === 'fall' || M.mode === 'chute') { anim = 'jump'; frame = 4; facing = M.dir; shadowVisible = false; invulnerable = false; }
-      else if (M.mode === 'rocket' && M.teleRecall) {
-        anim = itachiCtrl.state;
-        frame = itachiCtrl.frameIndex;
-        facing = M.dir;
-        shadowVisible = itachiCtrl.shadowVisible && !M.teleMoved;
-        invulnerable = itachiCtrl.isInvulnerable();
-      } else if (M.mode === 'rocket') {
+      if (M.mode === 'drag') { anim = 'fall'; frame = 2 + (Math.floor(now / 90) % 4); facing = M.dir; shadowVisible = false; invulnerable = false; }
+      else if (M.mode === 'fall' || M.mode === 'chute') { anim = 'fall'; frame = itachiFallFrame(now, ground - M.y); facing = M.dir; shadowVisible = false; invulnerable = false; }
+      else if (M.mode === 'rocket') {
         anim = 'jump';
         frame = M.ph === 0 ? 0 : jumpCol;
         facing = M.dir;
@@ -797,10 +747,10 @@ module.exports = function createMascot(ctx) {
         displayScale: +(M.s * ms).toFixed(3),
       };
     }
-    const running = !slash && !furShake && !groom && !lightning && !bat && ((docked && chasing) || (M.mode === 'ground' && playing && M.gAct === 'run' && Math.abs(M.vx) > 55));
-    const walking = !slash && !furShake && !groom && !lightning && !bat && !running && Math.abs(M.vx) > 6 && (docked || M.mode === 'ground');
+    const running = !slash && !furShake && !groom && !lightning && ((docked && chasing) || (M.mode === 'ground' && playing && M.gAct === 'run' && Math.abs(M.vx) > 55));
+    const walking = !slash && !furShake && !groom && !lightning && !running && Math.abs(M.vx) > 6 && (docked || M.mode === 'ground');
     const st = {
-      char: charType(), dir: M.dir, slash, furShake, groom, lightning, bat, dash, crouch, jumpCol, restPhase: M.restPhase,
+      char: charType(), dir: M.dir, slash, furShake, groom, lightning, dash, crouch, jumpCol, restPhase: M.restPhase,
       itachi: itachiSnap,
       mode: docked ? 'dock' : M.mode, on: visible, walk: walking, run: running, air: M.mode === 'drag' || M.mode === 'fall' || M.mode === 'chute' || M.mode === 'rocket',
       chute: M.mode === 'chute', rocket: M.mode === 'rocket', shake: !sam && !cat && !itachi && M.mode === 'rocket' && M.ph === 0,
@@ -818,21 +768,12 @@ module.exports = function createMascot(ctx) {
     if (!win || win.isDestroyed()) return;
     if (v) win.setIgnoreMouseEvents(true, { forward: true }); else win.setIgnoreMouseEvents(false);
   });
-  let mascotHovered = false;
-  function setMascotHover(v) {
-    const on = !!v && (M.mode === 'stand' || M.mode === 'walk');
-    if (on === mascotHovered) return;
-    mascotHovered = on;
-    ctx.toIsland('mascot-hover', on);
-  }
-  ipcMain.on('m-hover', (_e, v) => setMascotHover(v));
   ipcMain.on('m-ping', () => { M.ping = Date.now(); });
   ipcMain.on('m-grab', () => {
     if (M.mode === 'drag') return;
     M.ping = Date.now();
-    setMascotHover(false);
     M.mode = 'drag'; M.thr.vx = M.thr.vy = 0; M.vx = M.vy = 0; M.restPhase = 'none'; M.gAct = 'idle';
-    M.groomAt = 0; M.groomUntil = 0; M.slashAt = 0; M.slashUntil = 0; M.teleRecall = false; M.teleMoved = false;
+    M.groomAt = 0; M.groomUntil = 0; M.slashAt = 0; M.slashUntil = 0;
     if (isItachi()) resetItachiAI(Date.now());
     ctx.toIsland('collapse');
   });
@@ -858,8 +799,8 @@ module.exports = function createMascot(ctx) {
     setEnabled(v) {
       enabled = !!v;
       if (!win || win.isDestroyed()) return;
-      if (!enabled) { setMascotHover(false); clearTimeout(timer); timer = null; shown = false; win.hide(); sentKey = ''; return; }
-      M.mode = 'stand'; M.init = false; M.vx = M.vy = 0; M.groomAt = 0; M.groomUntil = 0; M.slashAt = 0; M.slashUntil = 0; M.teleRecall = false; M.teleMoved = false; resetItachiAI(Date.now()); last = Date.now(); lastBounds = '';
+      if (!enabled) { clearTimeout(timer); timer = null; shown = false; win.hide(); sentKey = ''; return; }
+      M.mode = 'stand'; M.init = false; M.vx = M.vy = 0; M.groomAt = 0; M.groomUntil = 0; M.slashAt = 0; M.slashUntil = 0; resetItachiAI(Date.now()); last = Date.now(); lastBounds = '';
       if (!timer) loop();
     },
     refresh() {

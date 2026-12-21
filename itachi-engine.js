@@ -5,7 +5,8 @@
 //             150 ms input buffer, exact-once lag-spike-safe events, frame-boundary loop switches.
 //  - Phase 4: Velocity accel/decel, playbackRate matched to velocity (0.6-1.4),
 //             physics-driven jump (crouch -> takeoff -> rise -> apex -> fall -> land).
-//  - Phase 5: Hitboxes, screen shake, detached fire projectile, wall-clamped teleport, idle_bat.
+//  - Phase 5: Hitboxes, screen shake, detached fire projectile, dash, rest/getup.
+//  - Skills may declare atlas "hold": { frame, minMs, maxMs } (e.g. cast_lightning charges on frame 2 for 1-2 s).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
@@ -28,9 +29,8 @@
     takeoffMinMs: 65,
     landRecoveryMs: 100,
     apexVy: 55,
-    teleportDistance: 110,
-    idleBatMinMs: 6000,
-    idleBatMaxMs: 10000,
+    dashSpeed: 230,
+    dashDecel: 520,
     fireProjSpeed: 185,
     fireProjLifeMs: 420,
     fireProjOffsetX: 38,
@@ -43,15 +43,15 @@
 
   // First active frame index for committed skills (startup -> active -> recovery)
   const ACTIVE_START_FRAME = {
-    cast_lightning: 3, // f4 spawnHitbox
+    cast_lightning: 4, // f5 spawnHitbox
     fire_breath: 6,    // f7 spawnHitbox
-    teleport: 5,       // f6 hideShadow / disableCollision
+    dash: 1,           // f2 dashBurst
   };
 
-  const LOOP_STATES = new Set(['idle', 'walk', 'run', 'rest']);
-  const FLIPPABLE_STATES = new Set(['idle', 'idle_bat', 'walk', 'run', 'rest']);
-  const SKILL_STATES = new Set(['cast_lightning', 'fire_breath', 'teleport']);
-  const VALID_ACTIONS = new Set(['cast_lightning', 'fire_breath', 'teleport', 'jump', 'rest', 'idle_bat']);
+  const LOOP_STATES = new Set(['idle', 'walk', 'run', 'rest', 'fall']);
+  const FLIPPABLE_STATES = new Set(['idle', 'walk', 'run', 'rest', 'fall']);
+  const SKILL_STATES = new Set(['cast_lightning', 'fire_breath', 'dash']);
+  const VALID_ACTIONS = new Set(['cast_lightning', 'fire_breath', 'dash', 'jump', 'rest']);
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const approach = (cur, target, maxDelta) => {
@@ -93,16 +93,9 @@
       this.jumpPhaseTimer = 0;
       this.holdActive = false;
       this.holdRemainingMs = 0;
-      this.holdStepElapsed = 0;
       this.seqIndex = 0;
 
       this.nowMs = 0;
-      this.idleBatTimer = this._nextIdleBatDelay();
-    }
-
-    _nextIdleBatDelay() {
-      const { idleBatMinMs, idleBatMaxMs } = this.cfg;
-      return idleBatMinMs + this.rng() * (idleBatMaxMs - idleBatMinMs);
     }
 
     getAnim(name = this.state) {
@@ -122,6 +115,7 @@
       const ad = this.getAnim();
       if (ad && ad.committed) return true;
       if (this.state === 'jump' && (this.jumpPhase === 'crouch' || this.jumpPhase === 'land')) return true;
+      if (this.state === 'getup') return true;
       return false;
     }
 
@@ -165,7 +159,6 @@
     _canStartAction(action) {
       if (action === 'jump') return this.onGround && this.state !== 'jump';
       if (SKILL_STATES.has(action)) return this.onGround;
-      if (action === 'idle_bat') return this.onGround && !this.isCommitted();
       if (action === 'rest') return this.onGround && !this.isCommitted();
       return true;
     }
@@ -177,7 +170,7 @@
       this.pendingLoopState = null;
       this.playbackRate = 1.0;
       this.holdActive = false;
-      this.holdStepElapsed = 0;
+      this.holdRemainingMs = 0;
       const nextAd = this.atlas.animations[next];
       if (nextAd && Array.isArray(nextAd.sequence) && nextAd.sequence.length) {
         this.seqIndex = startFrame % nextAd.sequence.length;
@@ -185,12 +178,6 @@
       } else {
         this.seqIndex = 0;
         this.frameIndex = startFrame;
-      }
-      if (nextAd && nextAd.holdSegment) {
-        const hs = nextAd.holdSegment;
-        this.holdRemainingMs = hs.minMs + this.rng() * (hs.maxMs - hs.minMs);
-      } else {
-        this.holdRemainingMs = 0;
       }
 
       if (next !== 'jump') {
@@ -224,9 +211,6 @@
         return;
       }
       this._setState(action, 0, eventsOut);
-      if (action === 'idle_bat') {
-        this.idleBatTimer = this._nextIdleBatDelay();
-      }
     }
 
     _consumeBufferIfReady(eventsOut) {
@@ -246,6 +230,11 @@
 
     _enterFrame(fi, eventsOut) {
       const ad = this.getAnim();
+      if (ad && ad.hold && fi === ad.hold.frame) {
+        // Charge pose: freeze on this frame for a random min..max time before the skill continues
+        this.holdActive = true;
+        this.holdRemainingMs = ad.hold.minMs + this.rng() * (ad.hold.maxMs - ad.hold.minMs);
+      }
       if (!ad || !ad.events) return;
       const list = ad.events[String(fi)];
       if (!list || !list.length) return;
@@ -273,32 +262,22 @@
         case 'screenShakeSmall':
           this.shakeMs = this.cfg.screenShakeMs;
           break;
-        case 'spawnFireProjectile':
+        case 'spawnFireProjectile': {
+          const off = this.atlas.fireProjectileOffset;
+          const ox = off ? off.x : this.cfg.fireProjOffsetX;
+          const oy = off ? -off.y : this.cfg.fireProjOffsetY;
           this.projectiles.push({
-            x: this.x + this.facing * this.cfg.fireProjOffsetX,
-            y: this.y - this.cfg.fireProjOffsetY,
+            x: this.x + this.facing * ox,
+            y: this.y - oy,
             vx: this.facing * this.cfg.fireProjSpeed,
             facing: this.facing,
             age: 0,
             life: this.cfg.fireProjLifeMs,
           });
           break;
-        case 'hideShadow':
-          this.shadowVisible = false;
-          break;
-        case 'disableCollision':
-          this.collisionEnabled = false;
-          break;
-        case 'teleportMove': {
-          const target = this.x + this.facing * this.cfg.teleportDistance;
-          this.x = clamp(target, this.bounds.minX, this.bounds.maxX);
-          break;
         }
-        case 'reappear':
-          this.shadowVisible = true;
-          break;
-        case 'enableCollision':
-          this.collisionEnabled = true;
+        case 'dashBurst':
+          this.vx = this.facing * this.cfg.dashSpeed;
           break;
         default:
           break;
@@ -345,14 +324,14 @@
         if (p.age >= p.life) this.projectiles.splice(i, 1);
       }
 
-      // Horizontal flip only allowed on idle/idle_bat/walk/run/rest
+      // Horizontal flip only allowed on idle/walk/run/rest
       if (moveDir !== 0 && FLIPPABLE_STATES.has(this.state)) {
         this.facing = moveDir;
       }
 
       // 1) Committed skills: startup -> active -> recovery (cancelWindow)
       if (SKILL_STATES.has(this.state)) {
-        this.vx = approach(this.vx, 0, this.cfg.decel * dtSec);
+        this.vx = approach(this.vx, 0, (this.state === 'dash' ? this.cfg.dashDecel : this.cfg.decel) * dtSec);
         this.x = clamp(this.x + this.vx * dtSec, this.bounds.minX, this.bounds.maxX);
 
         // If already in cancelWindow, consume buffer immediately
@@ -361,7 +340,16 @@
         }
 
         const ad = this.getAnim();
-        this.frameElapsed += dt;
+        if (this.holdActive) {
+          this.holdRemainingMs -= dt;
+          if (this.holdRemainingMs > 0) return eventsOut; // still charging
+          // release: leftover time carries into the next frame
+          this.frameElapsed = ad.frames[this.frameIndex].duration - this.holdRemainingMs;
+          this.holdActive = false;
+          this.holdRemainingMs = 0;
+        } else {
+          this.frameElapsed += dt;
+        }
         let safety = 0;
         while (safety++ < 64) {
           const curDur = ad.frames[this.frameIndex].duration;
@@ -371,6 +359,14 @@
           if (this.frameIndex + 1 < ad.frames.length) {
             this.frameIndex++;
             this._enterFrame(this.frameIndex, eventsOut);
+            if (this.holdActive) {
+              // Entered the charge pose: spend the leftover time of this tick on the hold itself
+              this.holdRemainingMs -= this.frameElapsed;
+              if (this.holdRemainingMs > 0) { this.frameElapsed = 0; break; }
+              this.frameElapsed = ad.frames[this.frameIndex].duration - this.holdRemainingMs;
+              this.holdActive = false;
+              this.holdRemainingMs = 0;
+            }
             // If entering cancelWindow opens up a valid buffered action, fire it right away
             if (this.inCancelWindow() && this._consumeBufferIfReady(eventsOut)) {
               return eventsOut;
@@ -457,12 +453,13 @@
         return eventsOut;
       }
 
-      // 3) Grounded idle / idle_bat / walk / run / rest
+      // 3) Grounded idle / walk / run / rest / getup
       if (this._consumeBufferIfReady(eventsOut)) {
         return eventsOut;
       }
 
-      const targetSpeed = (input.rest || moveDir === 0)
+      const staysPut = input.rest || moveDir === 0 || this.state === 'getup' || this.state === 'rest';
+      const targetSpeed = staysPut
         ? 0
         : moveDir * (input.run ? this.cfg.runSpeed : this.cfg.walkSpeed);
       const rate = Math.abs(targetSpeed) > Math.abs(this.vx) ? this.cfg.accel : this.cfg.decel;
@@ -490,48 +487,21 @@
         this.playbackRate = 1.0;
       }
 
-      // Ambient idle_bat trigger every 6-10s while calmly idle
-      if (this.state === 'idle' && desired === 'idle' && !input.disableAmbientBat && Math.abs(this.vx) < 2) {
-        this.idleBatTimer -= dt;
-        if (this.idleBatTimer <= 0) {
-          this.idleBatTimer = this._nextIdleBatDelay();
-          this._setState('idle_bat', 0, eventsOut);
-          return eventsOut;
-        }
-      }
-
-      // Interrupt idle_bat cleanly if player starts moving/resting
-      if (this.state === 'idle_bat' && desired !== 'idle') {
-        this._setState(desired, 0, eventsOut);
+      // Stand up from the seated pose as soon as rest is no longer wanted (e.g. music starts)
+      if (this.state === 'rest' && desired !== 'rest') {
+        this.pendingLoopState = null;
+        this._setState('getup', 0, eventsOut);
         return eventsOut;
       }
 
       // Schedule loop state transition strictly at frame boundary
-      if (desired !== this.state && this.state !== 'idle_bat') {
+      if (desired !== this.state && this.state !== 'getup') {
         this.pendingLoopState = desired;
       } else if (desired === this.state) {
         this.pendingLoopState = null;
       }
 
       const ad = this.getAnim();
-      // Randomized shoulder-perch hold segment (e.g., idle_bat perches calmly on shoulder 2-4s)
-      if (this.state === 'idle_bat' && ad && ad.holdSegment && this.holdActive) {
-        const hs = ad.holdSegment;
-        this.holdRemainingMs -= dt;
-        this.holdStepElapsed += dt;
-        if (this.holdRemainingMs > 0) {
-          this.frameIndex = hs.frames[Math.floor(this.holdStepElapsed / hs.stepMs) % hs.frames.length];
-          return eventsOut;
-        }
-        this.holdActive = false;
-        this.holdRemainingMs = 0;
-        const nextFi = Math.min(ad.frames.length - 1, hs.frames[hs.frames.length - 1] + 1);
-        this.frameIndex = nextFi;
-        this.frameElapsed = 0;
-        this._enterFrame(this.frameIndex, eventsOut);
-        return eventsOut;
-      }
-
       this.frameElapsed += dt * this.playbackRate;
       let safety = 0;
       while (safety++ < 64) {
@@ -539,18 +509,12 @@
         if (this.frameElapsed < curDur) break;
         this.frameElapsed -= curDur;
 
-        if (this.state === 'idle_bat') {
+        if (this.state === 'getup') {
           if (this.frameIndex + 1 < ad.frames.length) {
             this.frameIndex++;
             this._enterFrame(this.frameIndex, eventsOut);
-            if (ad.holdSegment && this.frameIndex === ad.holdSegment.frames[0] && this.holdRemainingMs > 0) {
-              this.holdActive = true;
-              this.holdStepElapsed = 0;
-              this.frameElapsed = 0;
-              break;
-            }
           } else {
-            this._setState('idle', 0, eventsOut);
+            this._setState(desired, 0, eventsOut);
             break;
           }
         } else if (this.pendingLoopState && this.pendingLoopState !== this.state) {
@@ -568,7 +532,8 @@
           break;
         } else {
           if (Array.isArray(ad.sequence) && ad.sequence.length) {
-            this.seqIndex = (this.seqIndex + 1) % ad.sequence.length;
+            this.seqIndex++;
+            if (this.seqIndex >= ad.sequence.length) this.seqIndex = ad.loopFrom || 0;
             this.frameIndex = ad.sequence[this.seqIndex];
           } else {
             this.frameIndex = (this.frameIndex + 1) % ad.frames.length;
@@ -595,6 +560,7 @@
         collisionEnabled: this.collisionEnabled,
         invulnerable: this.isInvulnerable(),
         inCancelWindow: this.inCancelWindow(),
+        holding: this.holdActive,
       };
     }
   }

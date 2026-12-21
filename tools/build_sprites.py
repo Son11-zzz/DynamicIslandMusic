@@ -1,33 +1,35 @@
 #!/usr/bin/env python3
-"""Phase 1 sprite-sheet asset pipeline.
+"""Itachi sprite-atlas pipeline (v2: unified sheets).
 
-Processes raw green-screen AI sprite sheets in assets/raw/ (Bat.png, fireball.png, fix.png):
-  1. HSV chroma key + green edge despill + strict HARD alpha (0 or 255 only).
-  2. Removes number labels and bottom-right sparkle watermarks.
-  3. Connected-component frame detection & grouping (including fireball 7+8 and 9+10 merges).
-  4. Native pixel-scale normalization via crisp mode/majority downsampling.
-  5. Feet anchor calculation (bottom 15% of character body, ignoring effects).
-  6. Exports transparent PNG atlas, atlas.json, tools/atlas-data.js, and debug images.
+Reads the four green-screen AI sheets in assets/raw/:
+  itachi_skills.png    row0 cast_lightning (7f) | row1 fire_breath (10f)
+  itachi_walkrun.png   row0 walk (8f)           | row1 run (8f)
+  itachi_dashjump.png  row0 dash (6f)           | row1 jump (6f)
+  itachi_restfall.png  row0 rest (8f)           | row1 fall (8f)
+and produces assets/atlas.png, assets/atlas.json, tools/atlas-data.js (+ assets/debug_atlas.png).
+
+Every frame of every sheet uses ONE shared scale (SRC_STAND_H source px -> NATIVE_STAND_H native px)
+so size/detail stay identical across sheets. Anchors: x = centroid of the body (effects excluded),
+y = row-wide feet baseline (keeps the artist's vertical motion, physics supplies the rest).
 """
 
 import json
 import math
 import os
-import shutil
 from collections import deque
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR = os.path.join(ROOT, "assets", "raw")
 ASSETS_DIR = os.path.join(ROOT, "assets")
 TOOLS_DIR = os.path.join(ROOT, "tools")
-ARTIFACT_DIR = r"C:\Users\dovut\.gemini\antigravity\brain\7c90c5f7-edf5-4ca7-974e-3257930472a6"
 
-NATIVE_STAND_H = 88  # High-detail native standing height (keeps clouds, bat, lightning, fire & crows crisp)
-LOGICAL_STAND_H = 44  # World/physics logical standing height (keeps speeds/hitboxes/slider scale identical)
-
+NATIVE_STAND_H = 88   # native standing height in the atlas (high detail)
+LOGICAL_STAND_H = 44  # world/physics logical standing height (speeds/hitboxes/slider scale)
+MIN_COMP_AREA = 8     # ignore chroma-key dust below this many pixels
+MAJOR_AREA = 5000     # a component this big is a character body (or a big detached effect)
 
 def rgb_to_hsv(rgb):
     """Vectorized RGB [0..255] -> (hue [0..360), sat [0..1], val [0..1])."""
@@ -165,6 +167,14 @@ def chroma_key_and_despill(rgb):
     rem_green = fg & (~is_cyan) & (hue >= 88.0) & (hue <= 152.0) & (sat >= 0.35) & (gg > max_rb + 12)
     gg[rem_green] = np.minimum(gg[rem_green], avg_rb[rem_green])
 
+    # Extra dark/interior green despill pass for dense crow masses (e.g., teleport f7)
+    rem_green2 = fg & (~is_cyan) & (hue >= 85.0) & (hue <= 158.0) & (gg > max_rb + 6)
+    gg[rem_green2] = np.minimum(gg[rem_green2], avg_rb[rem_green2])
+
+    # Subtle mint-cyan despill for bright cyan lightning edges where green slightly exceeds blue
+    cyan_mint = fg & is_cyan & (gg > bb + 10) & (bb >= 140)
+    gg[cyan_mint] = bb[cyan_mint]
+
     out_rgb[:, :, 1] = np.clip(gg, 0, 255)
     out = np.zeros((rgb.shape[0], rgb.shape[1], 4), dtype=np.uint8)
     out[:, :, :3] = out_rgb.astype(np.uint8)
@@ -175,22 +185,6 @@ def chroma_key_and_despill(rgb):
     assert uniq <= {0, 255}, f"Alpha not hard binary: {uniq}"
     return out
 
-
-def detect_label_centers(fg_mask, y0=336, y1=362, merge_gap=8):
-    """Find horizontal centers of printed frame number labels under single-row sheets."""
-    band = fg_mask[y0:y1, :]
-    col_sums = band.sum(axis=0)
-    xs = np.where(col_sums > 0)[0]
-    if len(xs) == 0:
-        return []
-    centers = []
-    s = int(xs[0])
-    for i in range(1, len(xs)):
-        if int(xs[i]) > int(xs[i - 1]) + merge_gap:
-            centers.append((s + int(xs[i - 1])) / 2.0)
-            s = int(xs[i])
-    centers.append((s + int(xs[-1])) / 2.0)
-    return centers
 
 
 def build_effect_excluded_body_mask(rgba):
@@ -229,214 +223,6 @@ def build_effect_excluded_body_mask(rgba):
                     mask[c["ys"], c["xs"]] = True
     return mask
 
-
-def compute_feet_anchor_from_mask(body_mask):
-    """Return (anchor_x, anchor_y) at bottom-center (bottom 15% feet region) of body_mask."""
-    ys, xs = np.where(body_mask)
-    if len(ys) == 0:
-        return None
-    y_top = int(ys.min())
-    y_bot = int(ys.max())
-    body_h = max(1, y_bot - y_top + 1)
-    cut_y = y_bot - max(1, int(math.ceil(body_h * 0.15))) + 1
-    feet_sel = ys >= cut_y
-    if not np.any(feet_sel):
-        feet_sel = ys >= y_bot - 1
-    ax = float(xs[feet_sel].mean())
-    ay = float(y_bot)
-    return (ax, ay)
-
-
-def extract_single_row_frames(rgba, label_centers, merge_groups, name):
-    """Extract frames from Bat.png or fireball.png using label midpoints & explicit merge groups."""
-    h, w, _ = rgba.shape
-    fg = rgba[:, :, 3] > 127
-    n_lbl = len(label_centers)
-    # Build midpoint x-boundaries separating labels
-    bounds = [0.0]
-    for i in range(n_lbl - 1):
-        bounds.append((label_centers[i] + label_centers[i + 1]) / 2.0)
-    bounds.append(float(w))
-
-    # Map each label index (0-based) to its target frame index (0-based)
-    lbl_to_frame = {}
-    for fi, group in enumerate(merge_groups):
-        for li in group:
-            lbl_to_frame[li] = fi
-
-    n_frames = len(merge_groups)
-    frame_masks = [np.zeros((h, w), dtype=bool) for _ in range(n_frames)]
-    frame_lbl_cx = []
-    for group in merge_groups:
-        frame_lbl_cx.append(float(np.mean([label_centers[i] for i in group])))
-
-    for comp in connected_components_8(fg):
-        # Assign component to label column by centroid x
-        cx = comp["cx"]
-        li = 0
-        for i in range(n_lbl):
-            if bounds[i] <= cx < bounds[i + 1]:
-                li = i
-                break
-        # Special guard for fireball.png: keep detached smoke puff near label 11/12 attached to smoke frame (label 11)
-        if name == "fire_breath" and li == 11 and comp["area"] < 120 and comp["x1"] < label_centers[11] - 28:
-            li = 10
-        fi = lbl_to_frame[li]
-        frame_masks[fi][comp["ys"], comp["xs"]] = True
-
-    frames = []
-    for fi in range(n_frames):
-        m = frame_masks[fi]
-        ys, xs = np.where(m)
-        if len(xs) == 0:
-            raise RuntimeError(f"{name}: frame {fi + 1} is empty!")
-        x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
-        patch = np.zeros((y1 - y0 + 1, x1 - x0 + 1, 4), dtype=np.uint8)
-        sub_m = m[y0:y1 + 1, x0:x1 + 1]
-        patch[sub_m] = rgba[y0:y1 + 1, x0:x1 + 1][sub_m]
-        frames.append({
-            "patch": patch,
-            "bbox": (x0, y0, x1, y1),
-            "label_cx": frame_lbl_cx[fi],
-            "body_mask_full": None,
-        })
-    return frames
-
-
-def split_row4_lightning(row_rgba, row_y0):
-    """Split Row 4 (cast_lightning) cleanly, separating f5's lightning tip from f6's cloak."""
-    fg = row_rgba[:, :, 3] > 127
-    r = row_rgba[:, :, 0].astype(np.int16)
-    b = row_rgba[:, :, 2].astype(np.int16)
-    # Locate dark body segments (excludes cyan lightning)
-    dark = fg & (r < 90) & (row_rgba[:, :, 1] < 90) & (b < 90)
-    dark_cols = dark.sum(axis=0)
-
-    # First check raw connected components
-    h, w, _ = row_rgba.shape
-    raw_comps = connected_components_8(fg)
-    # Find the wide merged component containing both f5 and f6 (width > 180)
-    split_x = None
-    split_box = None
-    for c in raw_comps:
-        if (c["x1"] - c["x0"]) > 180:
-            # Find where dark body pixels resume after the cyan-only gap
-            d_sub = dark_cols[c["x0"]:c["x1"] + 1]
-            # Find end of first dark body segment
-            in_body = False
-            gap_start = None
-            for offset, cnt in enumerate(d_sub):
-                if cnt >= 5:
-                    if not in_body:
-                        if gap_start is not None and (offset - gap_start) >= 15:
-                            split_x = c["x0"] + offset - 1
-                            split_box = (c["x0"], c["x1"])
-                            break
-                        in_body = True
-                else:
-                    if in_body:
-                        in_body = False
-                        gap_start = offset
-            break
-
-    if split_x is None:
-        return row_rgba
-
-    # Cut only cyan pixels on column split_x+1? No, cut vertically at split_x between f5 lightning and f6 cloak
-    modified = row_rgba.copy()
-    # Keep cyan lightning tip up to split_x for f5, blank narrow 1px seam on cyan-only rows
-    modified[:, split_x:split_x + 1, 3] = 0
-    # Verify f5 tip pixels didn't leak right of split_x as pure cyan
-    return modified, split_x
-
-
-def extract_fix_row_frames(rgba, y0, y1, expected_n, name, is_row4=False, is_run=False, is_bat=False):
-    """Extract frames from one horizontal row of fix.png."""
-    row_rgba = rgba[y0:y1, :].copy()
-    split_x_info = None
-    if is_row4:
-        res = split_row4_lightning(row_rgba, y0)
-        if isinstance(res, tuple):
-            row_rgba, split_x_info = res
-        else:
-            row_rgba = res
-
-    fg = row_rgba[:, :, 3] > 127
-    comps = connected_components_8(fg)
-    # Major body components (character torsos; detached bats are ~380-460px, Itachi is ~2000-4000px)
-    majors = [c for c in comps if c["area"] >= 900]
-    majors.sort(key=lambda c: c["cx"])
-    if len(majors) != expected_n:
-        raise RuntimeError(f"{name}: expected {expected_n} major frames, found {len(majors)}: "
-                           f"{[(c['x0'], c['x1'], c['area']) for c in majors]}")
-
-    # Initialize masks with major components
-    h_row, w_row, _ = row_rgba.shape
-    frame_masks = [np.zeros((h_row, w_row), dtype=bool) for _ in range(expected_n)]
-    major_ids = set(id(c) for c in majors)
-    for fi, mc in enumerate(majors):
-        frame_masks[fi][mc["ys"], mc["xs"]] = True
-
-    # Attach minor components (speed lines, sparks, flying bats, separated limbs)
-    for c in comps:
-        if id(c) in major_ids:
-            continue
-        cx = c["cx"]
-        if is_run:
-            # Speed lines always trail to the LEFT of their runner
-            best_fi = None
-            best_dist = 1e9
-            for fi, mc in enumerate(majors):
-                # Distance from component right edge to runner's left/center
-                if c["x0"] <= mc["x1"] + 6:
-                    d = abs(mc["cx"] - cx)
-                    if d < best_dist:
-                        best_dist = d
-                        best_fi = fi
-            if best_fi is None:
-                best_fi = min(range(expected_n), key=lambda fi: abs(majors[fi]["cx"] - cx))
-        elif is_bat:
-            # Bat hovers on the RIGHT side of its own Itachi
-            best_fi = None
-            best_dist = 1e9
-            for fi, mc in enumerate(majors):
-                if c["cx"] >= mc["x0"] - 4:
-                    # Prefer the Itachi whose right edge is closest to the left of bat
-                    d = max(0, c["x0"] - mc["x1"]) + 0.1 * abs(c["cx"] - mc["cx"])
-                    if d < best_dist:
-                        best_dist = d
-                        best_fi = fi
-            if best_fi is None:
-                best_fi = min(range(expected_n), key=lambda fi: abs(majors[fi]["cx"] - cx))
-        else:
-            # Attach to closest frame by horizontal distance to bbox
-            def hdist(comp, maj):
-                if comp["x1"] < maj["x0"]:
-                    return maj["x0"] - comp["x1"]
-                if comp["x0"] > maj["x1"]:
-                    return comp["x0"] - maj["x1"]
-                return 0
-            best_fi = min(range(expected_n), key=lambda fi: (hdist(c, majors[fi]), abs(c["cx"] - majors[fi]["cx"])))
-        frame_masks[best_fi][c["ys"], c["xs"]] = True
-
-    # For Row 4 split_x, if f5's tiny cut seam had 1px on the right side, keep it tidy
-    if split_x_info is not None:
-        print(f"  [{name}] Cleanly split merged f5/f6 lightning-cloak boundary at x={split_x_info}")
-
-    frames = []
-    for fi in range(expected_n):
-        m = frame_masks[fi]
-        ys, xs = np.where(m)
-        x0, ly0, x1, ly1 = int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
-        patch = np.zeros((ly1 - ly0 + 1, x1 - x0 + 1, 4), dtype=np.uint8)
-        sub_m = m[ly0:ly1 + 1, x0:x1 + 1]
-        patch[sub_m] = row_rgba[ly0:ly1 + 1, x0:x1 + 1][sub_m]
-        frames.append({
-            "patch": patch,
-            "bbox": (x0, y0 + ly0, x1, y0 + ly1),
-            "label_cx": float(majors[fi]["cx"]),
-        })
-    return frames
 
 
 def downsample_mode(patch, raw_ax, raw_ay, scale):
@@ -545,525 +331,334 @@ def downsample_mode(patch, raw_ax, raw_ay, scale):
 
     return out, native_ax, native_ay
 
+SHEET_FILES = {
+    "skills": "itachi_skills.png",
+    "walkrun": "itachi_walkrun.png",
+    "dashjump": "itachi_dashjump.png",
+    "restfall": "itachi_restfall.png",
+}
+ROW_SPLIT_Y = 560  # sheets are 2000x1125 with two rows; row0 is above this line
 
-def compute_anim_anchors(frames, name):
-    """Compute raw feet anchor (raw_ax, raw_ay) for every frame in an animation."""
-    raw_anchors = [None] * len(frames)
-    has_feet = [False] * len(frames)
-
-    if name == "teleport":
-        # Known footed frames: 1, 2, 11, 12, 13, 14 (0-based: 0, 1, 10, 11, 12, 13)
-        footed_idx = {0, 1, 10, 11, 12, 13}
-        footed_ays = []
-        for i in sorted(footed_idx):
-            bm = build_effect_excluded_body_mask(frames[i]["patch"])
-            anc = compute_feet_anchor_from_mask(bm)
-            if anc is not None:
-                x0, y0, _, _ = frames[i]["bbox"]
-                raw_anchors[i] = (x0 + anc[0], y0 + anc[1])
-                has_feet[i] = True
-                footed_ays.append((i, y0 + anc[1]))
-        # Reference ground baseline from nearest footed frames
-        f2_ay = raw_anchors[1][1]
-        f11_ay = raw_anchors[10][1]
-        # Compute f2 head-to-feet x offset so dissolving torso frames 3,4,5 align cleanly
-        bm2 = build_effect_excluded_body_mask(frames[1]["patch"])
-        ys2, xs2 = np.where(bm2)
-        head2_cx = frames[1]["bbox"][0] + float(xs2[ys2 <= ys2.min() + 18].mean())
-        head_to_foot_dx = raw_anchors[1][0] - head2_cx
-
-        for i in range(len(frames)):
-            if has_feet[i]:
-                continue
-            if i in (2, 3, 4):
-                # Dissolving legs/torso: align using head center + baseline from f2
-                p = frames[i]["patch"]
-                bm = build_effect_excluded_body_mask(p)
-                ys, xs = np.where(bm)
-                if len(ys):
-                    hcx = frames[i]["bbox"][0] + float(xs[ys <= ys.min() + 18].mean())
-                    raw_anchors[i] = (hcx + head_to_foot_dx, f2_ay)
-                else:
-                    raw_anchors[i] = (frames[i]["label_cx"], f2_ay)
-            else:
-                # Crow flock / invisible / reforming crows (f6..f10): inherit ground baseline & label x-center
-                t = (i - 1) / max(1, (10 - 1))
-                interp_ay = f2_ay * (1.0 - t) + f11_ay * t
-                raw_anchors[i] = (frames[i]["label_cx"], interp_ay)
-    else:
-        for i, fr in enumerate(frames):
-            bm = build_effect_excluded_body_mask(fr["patch"])
-            anc = compute_feet_anchor_from_mask(bm)
-            if anc is None:
-                raise RuntimeError(f"{name} frame {i + 1}: failed to compute body mask")
-            x0, y0, _, _ = fr["bbox"]
-            raw_anchors[i] = (x0 + anc[0], y0 + anc[1])
-            has_feet[i] = True
-
-        # For jump, keep a UNIFORM baseline y across the 6 frames so jump physics apex stays accurate
-        if name == "jump":
-            # Use crouch (f1) & land (f6) ground line as reference
-            base_ay = max(raw_anchors[0][1], raw_anchors[5][1])
-            raw_anchors = [(ax, base_ay) for (ax, _) in raw_anchors]
-
-        # For idle_bat, Itachi stands completely still in every frame; verify & lock consistent feet offset
-        if name == "idle_bat":
-            # Re-measure body mask strictly excluding the bat to be 100% immune to perched bats (f3, f4, f5)
-            refined = []
-            for fr in frames:
-                p = fr["patch"]
-                # Body is in leftmost ~50px of each frame patch in Row 5
-                sub = np.zeros_like(p)
-                w_lim = min(p.shape[1], 56)
-                sub[:, :w_lim] = p[:, :w_lim]
-                bm = build_effect_excluded_body_mask(sub)
-                anc = compute_feet_anchor_from_mask(bm)
-                x0, y0, _, _ = fr["bbox"]
-                refined.append((x0 + anc[0], y0 + anc[1]))
-            raw_anchors = refined
-
-    return raw_anchors, has_feet
+# Order here = order of rows in the atlas. Frame indices in events/cancel/hold are 0-based.
+ANIMS = [
+    dict(name="idle", sheet="skills", row=0, pick=[0], loop=True, dur=[200]),
+    dict(name="walk", sheet="walkrun", row=0, loop=True, dur=[100] * 8),
+    dict(name="run", sheet="walkrun", row=1, loop=True, dur=[65] * 8),
+    dict(name="dash", sheet="dashjump", row=0, committed=True, cancel=4,
+         dur=[110, 70, 80, 80, 100, 120], events={"1": ["dashBurst"]}),
+    dict(name="jump", sheet="dashjump", row=1, dur=[80] * 6),
+    # fall: 0-1 step off + start, 2-5 flutter loop, 6-7 slow down / pre-landing (picked by mascot-main near the ground)
+    dict(name="fall", sheet="restfall", row=1, loop=True,
+         dur=[90, 90, 80, 80, 80, 80, 110, 110], sequence=[0, 1, 2, 3, 4, 5], loopFrom=2),
+    # rest: stand -> lower -> crouch -> sit, then a slow breathing/blinking loop on the seated frames
+    dict(name="rest", sheet="restfall", row=0, loop=True,
+         dur=[170, 170, 200, 800, 650, 650, 650, 650],
+         sequence=[0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3], loopFrom=3),
+    dict(name="cast_lightning", sheet="skills", row=0, committed=True, cancel=6,
+         dur=[100, 130, 140, 320, 110, 130, 170],
+         events={"4": ["spawnHitbox"], "5": ["endHitbox"]},
+         hold={"frame": 2, "minMs": 1000, "maxMs": 2000}),
+    dict(name="fire_breath", sheet="skills", row=1, merge=[[7, 8]], committed=True, cancel=9,
+         dur=[90, 100, 130, 120, 110, 90, 140, 160, 160, 100],
+         events={"6": ["spawnHitbox", "screenShakeSmall"], "7": ["endHitbox", "spawnFireProjectile"]}),
+]
 
 
-def measure_body_height(frame):
-    bm = build_effect_excluded_body_mask(frame["patch"])
-    ys, _ = np.where(bm)
+# The generator stamps a translucent white 4-point sparkle near the bottom-right corner of every sheet
+# (its exact position shifts a little from sheet to sheet).
+WM_REGION = (850, 1040, 1700, 1930)  # y0, y1, x0, x1
+
+
+def load_raw_sheets():
+    return {k: np.array(Image.open(os.path.join(RAW_DIR, f)).convert("RGB")) for k, f in SHEET_FILES.items()}
+
+
+def observe_watermark(rgb):
+    """Sparkle opacity measured where it sits on pure green (R = alpha * 255); NaN where the character hides it."""
+    y0, y1, x0, x1 = WM_REGION
+    box = rgb[y0:y1, x0:x1].astype(np.float32)
+    r, g, b = box[:, :, 0], box[:, :, 1], box[:, :, 2]
+    ok = (g >= 248) & (np.abs(r - b) <= 14)
+    return np.where(ok, r / 255.0, np.nan)
+
+
+def build_watermark_template(obs):
+    """Symmetric full-star opacity map (mirror-filled where the character hid part of it)."""
+    a = np.nan_to_num(obs, nan=0.0)
+    a[a < 0.06] = 0.0
+    ys, xs = np.where(a > 0.12)
+    top, bot = ys.min(), ys.max()
+    cy = (top + bot) / 2.0
+    cx = (xs[ys <= top + 2].mean() + xs[ys >= bot - 2].mean()) / 2.0
+    yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+    my = np.clip(np.rint(2 * cy - yy).astype(int), 0, a.shape[0] - 1)
+    mx = np.clip(np.rint(2 * cx - xx).astype(int), 0, a.shape[1] - 1)
+    full = np.maximum(np.maximum(a, a[yy, mx]), np.maximum(a[my, xx], a[my, mx]))
+    ry, rx = (bot - top) / 2.0 + 2.0, (xs.max() - xs.min()) / 2.0 + 2.0
+    full[np.abs(yy - cy) / ry + np.abs(xx - cx) / max(rx, (xs.max() - cx) + 2.0) > 1.0] = 0.0
+    return np.clip(full, 0.0, 0.85).astype(np.float32)
+
+
+def shift2d(arr, dy, dx):
+    out = np.zeros_like(arr)
+    h, w = arr.shape
+    out[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = arr[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]
+    return out
+
+
+def _luma(rgb):
+    return rgb[..., 0] * 0.3 + rgb[..., 1] * 0.59 + rgb[..., 2] * 0.11
+
+
+def fit_watermark(rgb, template):
+    """Position + opacity of this sheet's sparkle. Position/opacity vary a little per sheet.
+
+    Plenty of sparkle visible on pure green -> least squares on those pixels.
+    Hidden behind the character -> pick the placement whose un-blended result has the weakest edges along the star outline.
+    """
+    y0, y1, x0, x1 = WM_REGION
+    shape = template / max(float(template.max()), 1e-6)
+    obs = observe_watermark(rgb)
+    ok = ~np.isnan(obs)
+    o = np.nan_to_num(obs, nan=0.0)
+    if int((o > 0.1).sum()) >= 300:
+        best = None
+        for dy in range(-12, 13):
+            for dx in range(-12, 13):
+                t = shift2d(shape, dy, dx)
+                k = float((o * t * ok).sum() / max(float((t * t * ok).sum()), 1e-6))
+                e = float((((o - k * t) ** 2) * ok).sum())
+                if best is None or e < best[0]:
+                    best = (e, dy, dx, k)
+        _, dy, dx, k = best
+        return np.clip(k * shift2d(shape, dy, dx), 0, 0.85).astype(np.float32), (dy, dx, round(k, 2), "green")
+
+    box = rgb[y0:y1, x0:x1].astype(np.float32)
+    ys, xs = np.where(shape > 0.5)
+    cy, cx = int(ys.mean()), int(xs.mean())
+    sy0, sy1, sx0, sx1 = max(0, cy - 75), cy + 75, max(0, cx - 75), cx + 75
+    sub = box[sy0:sy1, sx0:sx1]
+    gy, gx = np.gradient(shape)
+    band_full = np.hypot(gy, gx) > 0.01
+
+    def cost(dy, dx, k):
+        t = shift2d(shape, dy, dx)[sy0:sy1, sx0:sx1]
+        a = (k * t)[:, :, None]
+        lum = _luma((sub - a * 255.0) / np.maximum(1.0 - a, 0.15))
+        gyy, gxx = np.gradient(lum)
+        band = shift2d(band_full.astype(np.float32), dy, dx)[sy0:sy1, sx0:sx1] > 0
+        return float((gyy ** 2 + gxx ** 2)[band].sum())
+
+    best = None
+    # the sparkle sits at (almost) the same place on every sheet, so only search a small neighbourhood
+    for dy in range(-6, 7):
+        for dx in range(-6, 7):
+            for k in np.arange(0.28, 0.42, 0.02):
+                c = cost(dy, dx, float(k))
+                if best is None or c < best[0]:
+                    best = (c, dy, dx, float(k))
+    _, dy, dx, k = best
+    return np.clip(k * shift2d(shape, dy, dx), 0, 0.85).astype(np.float32), (dy, dx, round(k, 3), "edges")
+
+
+def remove_watermark(rgb, alpha):
+    """Undo p = (1-a)*c + a*255 inside the sparkle so no ghost is left on the character."""
+    y0, y1, x0, x1 = WM_REGION
+    out = rgb.copy()
+    box = rgb[y0:y1, x0:x1].astype(np.float32)
+    # On the character the overlay is weaker than on green: never un-blend below a dark-cloth floor
+    c_min = 28.0
+    is_bg = (box[:, :, 1] >= 235) & (box[:, :, 1] > box[:, :, 0] + 60)
+    cap = np.clip((box.min(axis=2) - c_min) / (255.0 - c_min), 0.0, 1.0)
+    a2 = np.where(is_bg, alpha, np.minimum(alpha, cap))[:, :, None]
+    fixed = (box - a2 * 255.0) / np.maximum(1.0 - a2, 0.15)
+    out[y0:y1, x0:x1] = np.clip(fixed, 0, 255).astype(np.uint8)
+    return out
+
+
+def load_sheet(name, raws, wm_template):
+    alpha, fit = fit_watermark(raws[name], wm_template)
+    print(f"  {name}: sparkle dy={fit[0]} dx={fit[1]} opacity={fit[2]} ({fit[3]})")
+    return chroma_key_and_despill(remove_watermark(raws[name], alpha))
+
+
+def sheet_components(rgba):
+    comps = connected_components_8(rgba[:, :, 3] > 0)
+    return [c for c in comps if c["area"] >= MIN_COMP_AREA]
+
+
+def bbox_gap(a, b):
+    dx = max(0, a["x0"] - b["x1"], b["x0"] - a["x1"])
+    dy = max(0, a["y0"] - b["y1"], b["y0"] - a["y1"])
+    return math.hypot(dx, dy)
+
+
+def extract_row(rgba, comps, row, merge, name):
+    """Return frames [{patch, x0, y0, body}] for one row, left to right."""
+    in_row = [c for c in comps if (c["cy"] < ROW_SPLIT_Y) == (row == 0)]
+    majors = sorted([c for c in in_row if c["area"] >= MAJOR_AREA], key=lambda c: c["x0"])
+    minors = [c for c in in_row if c["area"] < MAJOR_AREA]
+    merged = {i for g in (merge or []) for i in g}
+    groups = [list(g) for g in (merge or [])] + [[i] for i in range(len(majors)) if i not in merged]
+    groups.sort(key=lambda g: min(g))
+    members = [[majors[i] for i in g] for g in groups]
+    for m in minors:
+        best = min(range(len(members)), key=lambda gi: min(bbox_gap(m, mj) for mj in members[gi]))
+        members[best].append(m)
+    frames = []
+    for mem in members:
+        x0 = min(c["x0"] for c in mem); y0 = min(c["y0"] for c in mem)
+        x1 = max(c["x1"] for c in mem); y1 = max(c["y1"] for c in mem)
+        patch = np.zeros((y1 - y0 + 1, x1 - x0 + 1, 4), dtype=np.uint8)
+        for c in mem:
+            patch[c["ys"] - y0, c["xs"] - x0] = rgba[c["ys"], c["xs"]]
+        body = build_effect_excluded_body_mask(patch)
+        if not body.any():
+            raise RuntimeError(f"{name}: empty body mask")
+        frames.append({"patch": patch, "x0": x0, "y0": y0, "body": body})
+    return frames
+
+
+def measure_stand_height(frame):
+    ys = np.where(frame["body"].any(axis=1))[0]
     return int(ys.max() - ys.min() + 1)
 
 
-def draw_crosshair(draw, x, y, size=6, color=(255, 45, 45, 255)):
-    x = int(round(x))
-    y = int(round(y))
-    draw.line([(x - size, y), (x + size, y)], fill=color, width=1)
-    draw.line([(x, y - size), (x, y + size)], fill=color, width=1)
-
-
 def main():
-    print("=== Phase 1: Building Sprite Atlas ===")
-    bat_raw = np.array(Image.open(os.path.join(RAW_DIR, "Bat.png")).convert("RGB"))
-    fb_raw = np.array(Image.open(os.path.join(RAW_DIR, "fireball.png")).convert("RGB"))
-    fix_raw = np.array(Image.open(os.path.join(RAW_DIR, "fix.png")).convert("RGB"))
+    print("=== Building Itachi sprite atlas (4 unified sheets) ===")
+    sheets = {}
+    raws = load_raw_sheets()
+    wm_template = build_watermark_template(observe_watermark(raws["skills"]))
+    for key in SHEET_FILES:
+        rgba = load_sheet(key, raws, wm_template)
+        sheets[key] = (rgba, sheet_components(rgba))
 
-    # 1. Chroma key & despill
-    bat_rgba = chroma_key_and_despill(bat_raw)
-    fb_rgba = chroma_key_and_despill(fb_raw)
-    fix_rgba = chroma_key_and_despill(fix_raw)
+    row_cache = {}
 
-    # 2. Extract label x-centers BEFORE dropping label band (from raw G < 160 so thin JPEG labels are preserved)
-    bat_labels = detect_label_centers(bat_raw[:, :, 1] < 160, 338, 360)
-    fb_labels = detect_label_centers(fb_raw[:, :, 1] < 160, 338, 360)
-    print(f"Detected labels -> Bat: {len(bat_labels)}, fireball: {len(fb_labels)}")
-    assert len(bat_labels) == 14, f"Expected 14 Bat labels, got {len(bat_labels)}"
-    assert len(fb_labels) == 12, f"Expected 12 fireball labels, got {len(fb_labels)}"
+    def get_row(a):
+        k = (a["sheet"], a["row"], tuple(map(tuple, a.get("merge", []))))
+        if k not in row_cache:
+            rgba, comps = sheets[a["sheet"]]
+            row_cache[k] = extract_row(rgba, comps, a["row"], a.get("merge"), a["name"])
+        return row_cache[k]
 
-    # Drop label band and bottom-right sparkle watermarks
-    bat_rgba[337:, :, 3] = 0
-    bat_rgba[400:, 860:, 3] = 0
+    # One shared scale for every sheet: the standing idle pose is NATIVE_STAND_H native px tall
+    idle_src = get_row(ANIMS[0])[0]
+    src_stand_h = measure_stand_height(idle_src)
+    scale = src_stand_h / NATIVE_STAND_H
+    print(f"Standing height {src_stand_h}px source -> {NATIVE_STAND_H}px native (scale {scale:.4f})")
 
-    fb_rgba[337:, :, 3] = 0
-    fb_rgba[400:, 860:, 3] = 0
+    built = []
+    for a in ANIMS:
+        frames = get_row(a)
+        if "pick" in a:
+            frames = [frames[i] for i in a["pick"]]
+        if len(frames) != len(a["dur"]):
+            raise RuntimeError(f"{a['name']}: found {len(frames)} frames, expected {len(a['dur'])}")
+        # row-wide feet baseline (absolute sheet y) keeps all frames of the row vertically consistent
+        baseline = float(np.median([f["y0"] + np.where(f["body"].any(axis=1))[0].max() for f in frames]))
+        nat = []
+        for f in frames:
+            ys, xs = np.where(f["body"])
+            raw_ax = float(xs.mean())
+            raw_ay = baseline - f["y0"]
+            img, nax, nay = downsample_mode(f["patch"], raw_ax, raw_ay, scale)
+            nat.append({"img": img, "ax": int(nax), "ay": int(nay) + 1})
+        left = max(n["ax"] for n in nat)
+        right = max(n["img"].shape[1] - n["ax"] for n in nat)
+        up = max(n["ay"] for n in nat)
+        down = max(0, max(n["img"].shape[0] - n["ay"] for n in nat))
+        built.append({"a": a, "nat": nat, "cw": left + right, "ch": up + down, "ax": left, "ay": up})
+        print(f"  {a['name']:15s} {len(nat)}f cell {left + right}x{up + down} anchor ({left},{up})")
 
-    fix_rgba[440:, 860:, 3] = 0
-
-    # 3. Frame detection
-    teleport_frames = extract_single_row_frames(bat_rgba, bat_labels, [[i] for i in range(14)], "teleport")
-    fire_merge = [[0], [1], [2], [3], [4], [5], [6, 7], [8, 9], [10], [11]]
-    fire_frames = extract_single_row_frames(fb_rgba, fb_labels, fire_merge, "fire_breath")
-
-    walk_frames = extract_fix_row_frames(fix_rgba, 15, 127, 6, "walk")
-    run_frames = extract_fix_row_frames(fix_rgba, 128, 206, 6, "run", is_run=True)
-    jump_frames = extract_fix_row_frames(fix_rgba, 207, 292, 6, "jump")
-    rest_frames = extract_fix_row_frames(fix_rgba, 293, 362, 8, "rest")
-    lightning_frames = extract_fix_row_frames(fix_rgba, 364, 458, 7, "cast_lightning", is_row4=True)
-    bat_idle_frames = extract_fix_row_frames(fix_rgba, 459, 565, 8, "idle_bat", is_bat=True)
-    idle_frames = [{
-        "patch": lightning_frames[0]["patch"].copy(),
-        "bbox": lightning_frames[0]["bbox"],
-        "label_cx": lightning_frames[0]["label_cx"],
-    }]
-
-    # 4. Pixel scale factors normalized to NATIVE_STAND_H = 44
-    h_bat = measure_body_height(teleport_frames[0])
-    h_fb = measure_body_height(fire_frames[0])
-    h_walk = measure_body_height(walk_frames[0])
-    h_fix_r4 = measure_body_height(lightning_frames[0])
-    # For idle_bat f0, exclude bat on right when measuring body height
-    p_ib = bat_idle_frames[0]["patch"]
-    sub_ib = np.zeros_like(p_ib)
-    sub_ib[:, :min(p_ib.shape[1], 56)] = p_ib[:, :min(p_ib.shape[1], 56)]
-    h_idle_bat = measure_body_height({"patch": sub_ib})
-
-    scales = {
-        "idle": h_fix_r4 / NATIVE_STAND_H,
-        "walk": h_walk / NATIVE_STAND_H,
-        "run": h_fix_r4 / NATIVE_STAND_H,
-        "jump": h_fix_r4 / NATIVE_STAND_H,
-        "rest": h_fix_r4 / NATIVE_STAND_H,
-        "cast_lightning": h_fix_r4 / NATIVE_STAND_H,
-        "idle_bat": h_idle_bat / NATIVE_STAND_H,
-        "fire_breath": h_fb / NATIVE_STAND_H,
-        "teleport": h_bat / NATIVE_STAND_H,
-    }
-    print("Measured raw standing heights & downsample scales (target native H=44):")
-    print(f"  Bat={h_bat}px ({scales['teleport']:.3f}x), fireball={h_fb}px ({scales['fire_breath']:.3f}x), "
-          f"fix_walk={h_walk}px ({scales['walk']:.3f}x), fix_r1-4={h_fix_r4}px ({scales['cast_lightning']:.3f}x), "
-          f"fix_bat={h_idle_bat}px ({scales['idle_bat']:.3f}x)")
-
-    # Animation specs (exact Phase 5 timings & events)
-    anim_defs = [
-        {
-            "name": "idle",
-            "frames_raw": idle_frames,
-            "loop": True,
-            "committed": False,
-            "cancelWindowFrame": None,
+    atlas_w = max(b["cw"] * len(b["nat"]) for b in built)
+    atlas_h = sum(b["ch"] for b in built)
+    atlas = np.zeros((atlas_h, atlas_w, 4), dtype=np.uint8)
+    meta = {"image": "atlas.png", "size": {"w": atlas_w, "h": atlas_h},
+            "nativeStandingHeight": NATIVE_STAND_H, "logicalStandingHeight": LOGICAL_STAND_H,
+            "animations": {}}
+    y = 0
+    for b in built:
+        a = b["a"]
+        frs = []
+        for i, n in enumerate(b["nat"]):
+            ox = i * b["cw"] + (b["ax"] - n["ax"])
+            oy = y + (b["ay"] - n["ay"])
+            h, w = n["img"].shape[:2]
+            region = atlas[oy:oy + h, ox:ox + w]
+            m = n["img"][:, :, 3] > 127
+            region[m] = n["img"][m]
+            frs.append({"x": i * b["cw"], "y": y, "w": b["cw"], "h": b["ch"], "duration": a["dur"][i]})
+        meta["animations"][a["name"]] = {
+            "cellWidth": b["cw"], "cellHeight": b["ch"],
+            "anchor": {"x": b["ax"], "y": b["ay"]},
+            "loop": bool(a.get("loop", False)),
+            "committed": bool(a.get("committed", False)),
+            "cancelWindowFrame": a.get("cancel"),
             "invulnerableFrames": None,
-            "durations": [200],
-            "events": {},
-        },
-        {
-            "name": "walk",
-            "frames_raw": walk_frames,
-            "loop": True,
-            "committed": False,
-            "cancelWindowFrame": None,
-            "invulnerableFrames": None,
-            "durations": [100] * 6,
-            "events": {},
-        },
-        {
-            "name": "run",
-            "frames_raw": run_frames,
-            "loop": True,
-            "committed": False,
-            "cancelWindowFrame": None,
-            "invulnerableFrames": None,
-            "durations": [70] * 6,
-            "events": {},
-        },
-        {
-            "name": "jump",
-            "frames_raw": jump_frames,
-            "loop": False,
-            "committed": False,
-            "cancelWindowFrame": None,
-            "invulnerableFrames": None,
-            "durations": [80, 100, 100, 100, 100, 100],
-            "events": {},
-        },
-        {
-            "name": "rest",
-            "frames_raw": rest_frames,
-            "loop": True,
-            "committed": False,
-            "cancelWindowFrame": None,
-            "invulnerableFrames": None,
-            "durations": [600, 1800, 580, 620, 540, 480, 620, 600],
-            "sequence": [0, 2, 3, 6, 7, 4, 3, 5, 6, 7, 3, 2, 0, 2, 3, 6, 4, 7, 2, 1],
-            "events": {},
-        },
-        {
-            "name": "cast_lightning",
-            "frames_raw": lightning_frames,
-            "loop": False,
-            "committed": True,
-            "cancelWindowFrame": 6,  # 0-based f7 (recover)
-            "invulnerableFrames": None,
-            "durations": [80, 120, 90, 70, 70, 90, 130],
-            "events": {
-                "3": ["spawnHitbox"],
-                "5": ["endHitbox"],
-            },
-        },
-        {
-            "name": "idle_bat",
-            "frames_raw": bat_idle_frames,
-            "loop": False,
-            "committed": False,
-            "cancelWindowFrame": None,
-            "invulnerableFrames": None,
-            "durations": [140] * 8,
-            "holdSegment": {
-                "frames": [3, 4],
-                "minMs": 2000,
-                "maxMs": 4000,
-                "stepMs": 480,
-            },
-            "events": {},
-        },
-        {
-            "name": "fire_breath",
-            "frames_raw": fire_frames,
-            "loop": False,
-            "committed": True,
-            "cancelWindowFrame": 9,  # 0-based f10 (recover)
-            "invulnerableFrames": None,
-            "durations": [80, 100, 140, 160, 80, 70, 160, 100, 110, 120],
-            "events": {
-                "6": ["spawnHitbox", "screenShakeSmall"],
-                "7": ["endHitbox", "spawnFireProjectile"],
-            },
-        },
-        {
-            "name": "teleport",
-            "frames_raw": teleport_frames,
-            "loop": False,
-            "committed": True,
-            "cancelWindowFrame": 13,  # 0-based f14 (cancelWindow)
-            "invulnerableFrames": [3, 10],  # f4..f11 inclusive
-            "durations": [100, 70, 70, 70, 70, 80, 80, 90, 90, 80, 70, 70, 90, 120],
-            "events": {
-                "5": ["hideShadow", "disableCollision"],
-                "7": ["teleportMove"],
-                "9": ["reappear"],
-                "12": ["enableCollision"],
-            },
-        },
-    ]
-
-    # 5. Compute anchors, downsample each frame, pack into uniform-cell rows
-    packed_rows = []
-    debug_raw_records = {}  # sheet_name -> list of (anim_name, fi, bbox, raw_ax, raw_ay)
-    debug_raw_records["Bat"] = []
-    debug_raw_records["fireball"] = []
-    debug_raw_records["fix"] = []
-
-    max_row_w = 0
-    total_atlas_h = 0
-
-    for adef in anim_defs:
-        name = adef["name"]
-        frames_raw = adef["frames_raw"]
-        scale = scales[name]
-        raw_anchors, has_feet = compute_anim_anchors(frames_raw, name)
-
-        # Record debug bounding boxes & anchors for raw debug sheet
-        sheet_key = "Bat" if name == "teleport" else ("fireball" if name == "fire_breath" else "fix")
-        if name != "idle":
-            for i, fr in enumerate(frames_raw):
-                debug_raw_records[sheet_key].append((name, i + 1, fr["bbox"], raw_anchors[i][0], raw_anchors[i][1]))
-
-        native_frames = []
-        left_ext = 0
-        right_ext = 0
-        up_ext = 0
-        down_ext = 0
-
-        for i, fr in enumerate(frames_raw):
-            x0, y0, _, _ = fr["bbox"]
-            local_ax = raw_anchors[i][0] - x0
-            local_ay = raw_anchors[i][1] - y0
-            nat_img, nax, nay = downsample_mode(fr["patch"], local_ax, local_ay, scale)
-            nh, nw, _ = nat_img.shape
-            left_ext = max(left_ext, nax)
-            right_ext = max(right_ext, nw - nax)
-            up_ext = max(up_ext, nay)
-            down_ext = max(down_ext, nh - nay)
-            native_frames.append((nat_img, nax, nay))
-
-        pad = 2
-        cell_w = left_ext + right_ext + pad * 2
-        cell_h = up_ext + down_ext + pad * 2
-        anchor_x = left_ext + pad
-        anchor_y = up_ext + pad
-
-        row_w = cell_w * len(native_frames)
-        max_row_w = max(max_row_w, row_w)
-        packed_rows.append({
-            "adef": adef,
-            "native_frames": native_frames,
-            "cell_w": cell_w,
-            "cell_h": cell_h,
-            "anchor_x": anchor_x,
-            "anchor_y": anchor_y,
-            "y_offset": total_atlas_h,
-            "scale": round(scale, 4),
-        })
-        total_atlas_h += cell_h
-        print(f"  [{name:14s}] {len(native_frames):2d} frames | cell={cell_w:3d}x{cell_h:2d} | anchor=({anchor_x:2d}, {anchor_y:2d}) | scale={scale:.3f}")
-
-    # 6. Assemble assets/atlas.png
-    atlas_arr = np.zeros((total_atlas_h, max_row_w, 4), dtype=np.uint8)
-    atlas_meta = {
-        "image": "atlas.png",
-        "size": {"w": max_row_w, "h": total_atlas_h},
-        "nativeStandingHeight": NATIVE_STAND_H,
-        "logicalStandingHeight": LOGICAL_STAND_H,
-        "fireProjectileCrop": None,
-        "animations": {},
-    }
-
-    for row in packed_rows:
-        adef = row["adef"]
-        name = adef["name"]
-        cw, ch = row["cell_w"], row["cell_h"]
-        ax, ay = row["anchor_x"], row["anchor_y"]
-        y_off = row["y_offset"]
-        frame_rects = []
-
-        for fi, (nimg, nax, nay) in enumerate(row["native_frames"]):
-            x_cell = fi * cw
-            dx = ax - nax
-            dy = ay - nay
-            nh, nw, _ = nimg.shape
-            op = nimg[:, :, 3] > 127
-            dst = atlas_arr[y_off + dy:y_off + dy + nh, x_cell + dx:x_cell + dx + nw]
-            dst[op] = nimg[op]
-            frame_rects.append({
-                "x": x_cell,
-                "y": y_off,
-                "w": cw,
-                "h": ch,
-                "duration": adef["durations"][fi],
-            })
-
-        atlas_meta["animations"][name] = {
-            "cellWidth": cw,
-            "cellHeight": ch,
-            "anchor": {"x": ax, "y": ay},
-            "loop": adef["loop"],
-            "committed": adef["committed"],
-            "cancelWindowFrame": adef["cancelWindowFrame"],
-            "invulnerableFrames": adef["invulnerableFrames"],
-            "holdSegment": adef.get("holdSegment"),
-            "sequence": adef.get("sequence"),
-            "sourceScale": row["scale"],
-            "events": adef["events"],
-            "frames": frame_rects,
+            "holdSegment": None,
+            "hold": a.get("hold"),
+            "sequence": a.get("sequence"),
+            "loopFrom": a.get("loopFrom"),
+            "sourceScale": round(scale, 4),
+            "events": a.get("events", {}),
+            "frames": frs,
         }
+        y += b["ch"]
 
-    # Final hard alpha check on full atlas
-    uniq_alpha = set(np.unique(atlas_arr[:, :, 3]).tolist())
-    assert uniq_alpha <= {0, 255}, f"Final atlas alpha not binary: {uniq_alpha}"
+    # getup = rest frames in reverse (crouch -> stand), no extra pixels needed
+    rest = meta["animations"]["rest"]
+    meta["animations"]["getup"] = dict(
+        rest, loop=False, sequence=None, loopFrom=None, hold=None, events={},
+        frames=[dict(rest["frames"][i], duration=140) for i in (2, 1, 0)])
 
-    # Final green chroma check on full atlas
-    ah, asat, aval = rgb_to_hsv(atlas_arr[:, :, :3])
-    fg_atlas = atlas_arr[:, :, 3] > 127
-    ab = atlas_arr[:, :, 2].astype(np.int16)
-    ar = atlas_arr[:, :, 0].astype(np.int16)
-    cyan_atlas = (ab - ar >= 20)
-    green_rem = fg_atlas & (~cyan_atlas) & (ah >= 90.0) & (ah <= 150.0) & (asat > 0.45) & (aval > 0.35)
-    n_green_rem = int(green_rem.sum())
-    print(f"Final atlas size: {max_row_w}x{total_atlas_h} | unique alpha: {sorted(uniq_alpha)} | remaining chroma green px: {n_green_rem}")
+    assert set(np.unique(atlas[:, :, 3]).tolist()) <= {0, 255}, "atlas alpha must be binary"
 
-    # Auto-detect detached fireball projectile crop inside fire_breath frame 8 cell
-    fb_ad = atlas_meta["animations"]["fire_breath"]
-    f8 = fb_ad["frames"][7]
-    f8_mask = atlas_arr[f8["y"]:f8["y"] + f8["h"], f8["x"]:f8["x"] + f8["w"], 3] > 127
-    col_sums = f8_mask.sum(axis=0)
-    # Find largest empty gap after character body (x >= 35% of cell width)
-    gap_x = int(round(fb_ad["cellWidth"] * 0.36))
-    for gx in range(int(fb_ad["cellWidth"] * 0.28), int(fb_ad["cellWidth"] * 0.50)):
-        if col_sums[gx] == 0:
-            gap_x = gx
-            break
-    # Collect fireball bounds strictly to the right of gap_x
-    fys, fxs = np.where(f8_mask[:, gap_x:])
-    fx0 = max(0, gap_x + int(fxs.min()) - 1)
-    fx1 = min(fb_ad["cellWidth"], gap_x + int(fxs.max()) + 2)
-    fy0 = max(0, int(fys.min()) - 1)
-    fy1 = min(fb_ad["cellHeight"], int(fys.max()) + 2)
-    atlas_meta["fireProjectileCrop"] = {
-        "x": fx0,
-        "y": fy0,
-        "w": fx1 - fx0,
-        "h": fy1 - fy0,
+    # Detached fireball: biggest bright-orange blob in fire_breath frame 8 (index 7)
+    fb = meta["animations"]["fire_breath"]
+    f8 = fb["frames"][7]
+    cell = atlas[f8["y"]:f8["y"] + f8["h"], f8["x"]:f8["x"] + f8["w"]]
+    cr, cg, cb = (cell[:, :, i].astype(np.int16) for i in range(3))
+    fire_px = (cell[:, :, 3] > 127) & (cr >= 165) & (cr - cb >= 55) & (cg >= 60)
+    comps = connected_components_8(fire_px)
+    if not comps:
+        raise RuntimeError("fire_breath f8: detached fireball not found")
+    big = max(comps, key=lambda c: c["area"])
+    fx0 = max(0, big["x0"] - 1); fx1 = min(fb["cellWidth"], big["x1"] + 2)
+    fy0 = max(0, big["y0"] - 1); fy1 = min(fb["cellHeight"], big["y1"] + 2)
+    meta["fireProjectileCrop"] = {"x": fx0, "y": fy0, "w": fx1 - fx0, "h": fy1 - fy0}
+    ratio = LOGICAL_STAND_H / NATIVE_STAND_H
+    meta["fireProjectileOffset"] = {  # fireball centre relative to the feet anchor, in logical units (forward = +x, up = -y)
+        "x": round(((fx0 + fx1) / 2 - fb["anchor"]["x"]) * ratio, 1),
+        "y": round(((fy0 + fy1) / 2 - fb["anchor"]["y"]) * ratio, 1),
     }
+    print("fireProjectileCrop", meta["fireProjectileCrop"], "offset", meta["fireProjectileOffset"])
 
-    atlas_path = os.path.join(ASSETS_DIR, "atlas.png")
-    Image.fromarray(atlas_arr).save(atlas_path, "PNG")
+    Image.fromarray(atlas).save(os.path.join(ASSETS_DIR, "atlas.png"), "PNG")
+    with open(os.path.join(ASSETS_DIR, "atlas.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2)
+    with open(os.path.join(TOOLS_DIR, "atlas-data.js"), "w", encoding="utf-8") as f:
+        f.write("window.ATLAS_DATA = " + json.dumps(meta, indent=2) + ";\n")
 
-    json_path = os.path.join(ASSETS_DIR, "atlas.json")
-    with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(atlas_meta, f, indent=2)
-
-    data_js_path = os.path.join(TOOLS_DIR, "atlas-data.js")
-    os.makedirs(TOOLS_DIR, exist_ok=True)
-    with open(data_js_path, "w", encoding="utf-8") as f:
-        f.write("window.ATLAS_DATA = " + json.dumps(atlas_meta, indent=2) + ";\n")
-
-    # 7. Debug Image 1: Raw sheets with numbered bounding boxes & red anchor crosshairs
-    dbg_colors = {
-        "teleport": (80, 220, 255),
-        "fire_breath": (255, 160, 50),
-        "walk": (100, 255, 140),
-        "run": (255, 220, 70),
-        "jump": (190, 130, 255),
-        "rest": (130, 190, 255),
-        "cast_lightning": (80, 255, 255),
-        "idle_bat": (255, 120, 200),
-    }
-    sheet_crops = [
-        ("Bat", bat_raw, (0, 210, 1024, 370)),
-        ("fireball", fb_raw, (0, 210, 1024, 370)),
-        ("fix", fix_raw, (0, 0, 1024, 576)),
-    ]
-    total_dbg_h = sum((b - t) + 26 for _, _, (_, t, _, b) in sheet_crops)
-    dbg_frames = Image.new("RGB", (1024, total_dbg_h), (24, 24, 27))
-    draw_f = ImageDraw.Draw(dbg_frames)
-    cur_y = 0
-    for sname, sarr, (cl, ct, cr, cb) in sheet_crops:
-        draw_f.rectangle([(0, cur_y), (1024, cur_y + 24)], fill=(39, 39, 42))
-        draw_f.text((10, cur_y + 6), f"{sname}.png  (crop y={ct}..{cb})  —  {len(debug_raw_records[sname])} frames  [red crosshair = feet anchor]", fill=(240, 240, 245))
-        cur_y += 24
-        crop_im = Image.fromarray(sarr[ct:cb, cl:cr])
-        dbg_frames.paste(crop_im, (0, cur_y))
-        for aname, fnum, (x0, y0, x1, y1), rax, ray in debug_raw_records[sname]:
-            col = dbg_colors.get(aname, (255, 255, 255))
-            ry0 = cur_y + (y0 - ct)
-            ry1 = cur_y + (y1 - ct)
-            draw_f.rectangle([(x0, ry0), (x1, ry1)], outline=col, width=1)
-            lbl = f"{fnum}"
-            draw_f.rectangle([(x0, max(cur_y, ry0 - 11)), (x0 + len(lbl) * 7 + 4, ry0)], fill=(15, 15, 18))
-            draw_f.text((x0 + 2, max(cur_y, ry0 - 11)), lbl, fill=col)
-            # Red crosshair at anchor
-            cax = int(round(rax))
-            cay = int(round(cur_y + (ray - ct)))
-            draw_f.line([(cax - 7, cay), (cax + 7, cay)], fill=(255, 30, 30), width=2)
-            draw_f.line([(cax, cay - 7), (cax, cay + 7)], fill=(255, 30, 30), width=2)
-        cur_y += (cb - ct) + 2
-
-    dbg_frames_path = os.path.join(ASSETS_DIR, "debug_frames.png")
-    dbg_frames.save(dbg_frames_path, "PNG")
-
-    # 8. Debug Image 2: Final high-detail atlas at 1x on dark #18181b (already ~88px tall!)
-    z = 1
-    label_w = 132
-    pad_y = 6
-    da_w = label_w + max_row_w * z + 10
-    da_h = sum(r["cell_h"] * z + pad_y for r in packed_rows) + 12
-    dbg_atlas = Image.new("RGBA", (da_w, da_h), (24, 24, 27, 255))
-    draw_a = ImageDraw.Draw(dbg_atlas)
-    atlas_pil = Image.fromarray(atlas_arr)
-    ry = 8
-    for row in packed_rows:
-        name = row["adef"]["name"]
-        cw, ch = row["cell_w"], row["cell_h"]
-        ax, ay = row["anchor_x"], row["anchor_y"]
-        n = len(row["native_frames"])
-        y_off = row["y_offset"]
-        draw_a.text((8, ry + (ch * z) // 2 - 10), name, fill=(240, 240, 245, 255))
-        draw_a.text((8, ry + (ch * z) // 2 + 4), f"{n}f  {cw}x{ch}", fill=(161, 161, 170, 255))
-        strip = atlas_pil.crop((0, y_off, n * cw, y_off + ch)).resize((n * cw * z, ch * z), Image.NEAREST)
-        dbg_atlas.alpha_composite(strip, (label_w, ry))
-        for fi in range(n):
-            cx0 = label_w + fi * cw * z
-            draw_a.rectangle([(cx0, ry), (cx0 + cw * z - 1, ry + ch * z - 1)], outline=(63, 63, 70, 255), width=1)
-            px = cx0 + ax * z
-            py = ry + ay * z
-            draw_a.line([(px - 6, py), (px + 6, py)], fill=(255, 45, 45, 255), width=1)
-            draw_a.line([(px, py - 6), (px, py + 6)], fill=(255, 45, 45, 255), width=1)
-        ry += ch * z + pad_y
-
-    dbg_atlas_path = os.path.join(ASSETS_DIR, "debug_atlas.png")
-    dbg_atlas.convert("RGB").save(dbg_atlas_path, "PNG")
-
-    # Copy debug images to artifact directory for embedding if needed
-    os.makedirs(ARTIFACT_DIR, exist_ok=True)
-    shutil.copy2(dbg_frames_path, os.path.join(ARTIFACT_DIR, "debug_frames.png"))
-    shutil.copy2(dbg_atlas_path, os.path.join(ARTIFACT_DIR, "debug_atlas.png"))
-
-    print(f"Saved:\n  {atlas_path}\n  {json_path}\n  {data_js_path}\n  {dbg_frames_path}\n  {dbg_atlas_path}")
+    # Debug sheet: every animation row on dark background with cell grid + anchor crosshair
+    pad, label_w = 6, 120
+    dbg = Image.new("RGBA", (label_w + atlas_w + 10, atlas_h + pad * len(built) + 12), (24, 24, 27, 255))
+    d = ImageDraw.Draw(dbg)
+    atl = Image.fromarray(atlas)
+    ry, y0 = 8, 0
+    for b in built:
+        d.text((8, ry + b["ch"] // 2 - 6), f"{b['a']['name']} {len(b['nat'])}f", fill=(240, 240, 245, 255))
+        dbg.alpha_composite(atl.crop((0, y0, atlas_w, y0 + b["ch"])), (label_w, ry))
+        for i in range(len(b["nat"])):
+            cx = label_w + i * b["cw"]
+            d.rectangle([(cx, ry), (cx + b["cw"] - 1, ry + b["ch"] - 1)], outline=(63, 63, 70, 255))
+            px, py = cx + b["ax"], ry + b["ay"]
+            d.line([(px - 5, py), (px + 5, py)], fill=(255, 45, 45, 255))
+            d.line([(px, py - 5), (px, py + 5)], fill=(255, 45, 45, 255))
+        ry += b["ch"] + pad
+        y0 += b["ch"]
+    dbg.convert("RGB").save(os.path.join(ASSETS_DIR, "debug_atlas.png"))
+    print(f"Atlas {atlas_w}x{atlas_h} saved (alpha binary, 0 chroma).")
 
 
 if __name__ == "__main__":

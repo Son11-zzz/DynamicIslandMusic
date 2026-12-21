@@ -376,9 +376,8 @@ function buildTray() {
       { label: 'Chiêu thức Itachi', visible: settings.mascot && settings.mascotType === 'itachi', submenu: [
         { label: 'Sấm sét (cast_lightning)', click: () => mascot && mascot.triggerAction('cast_lightning') },
         { label: 'Phun lửa (fire_breath)', click: () => mascot && mascot.triggerAction('fire_breath') },
-        { label: 'Dịch chuyển (teleport)', click: () => mascot && mascot.triggerAction('teleport') },
-        { label: 'Nhảy (jump)', click: () => mascot && mascot.triggerAction('jump') },
-        { label: 'Dơi đậu vai (idle_bat)', click: () => mascot && mascot.triggerAction('idle_bat') }
+        { label: 'Lướt (dash)', click: () => mascot && mascot.triggerAction('dash') },
+        { label: 'Nhảy (jump)', click: () => mascot && mascot.triggerAction('jump') }
       ] },
       { label: 'Vị trí đảo', submenu: PRESETS.map(p => ({
         label: PRESET_LABELS[p], type: 'radio', checked: settings.islandPreset === p,

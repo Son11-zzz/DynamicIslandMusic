@@ -94,8 +94,7 @@
       <button class="skill" id="b-jump">Jump (Space/W)</button>
       <button class="skill" id="b-light">Lightning (J)</button>
       <button class="skill" id="b-fire">Fire Breath (K)</button>
-      <button class="skill" id="b-tele">Teleport (L)</button>
-      <button id="b-bat">Idle Bat (B)</button>
+      <button class="skill" id="b-dash">Dash (L)</button>
       <button id="b-rest">Toggle Rest (S)</button>
     </div>
   </div>
@@ -124,8 +123,8 @@
         <b>S / &darr;</b> — Rest loop<br>
         <b>J</b> — cast_lightning (7f, committed)<br>
         <b>K</b> — fire_breath (10f, committed)<br>
-        <b>L</b> — teleport (14f, invuln f4–f11)<br>
-        <b>B</b> — Trigger idle_bat once
+        <b>L</b> — dash (6f)<br>
+        <b>J</b> — lightning holds the charge pose 1–2 s before release
       </div>
     </div>
   </aside>
@@ -181,8 +180,7 @@
     if (!e.repeat) {
       if (k === 'KeyJ') ctrl && ctrl.queueAction('cast_lightning');
       if (k === 'KeyK') ctrl && ctrl.queueAction('fire_breath');
-      if (k === 'KeyL') ctrl && ctrl.queueAction('teleport');
-      if (k === 'KeyB') ctrl && ctrl.queueAction('idle_bat');
+      if (k === 'KeyL') ctrl && ctrl.queueAction('dash');
       if (k === 'Space' || k === 'KeyW' || k === 'ArrowUp') ctrl && ctrl.queueAction('jump');
     }
     keys.add(k);
@@ -192,8 +190,7 @@
   document.getElementById('b-jump').onclick = () => ctrl && ctrl.queueAction('jump');
   document.getElementById('b-light').onclick = () => ctrl && ctrl.queueAction('cast_lightning');
   document.getElementById('b-fire').onclick = () => ctrl && ctrl.queueAction('fire_breath');
-  document.getElementById('b-tele').onclick = () => ctrl && ctrl.queueAction('teleport');
-  document.getElementById('b-bat').onclick = () => ctrl && ctrl.queueAction('idle_bat');
+  document.getElementById('b-dash').onclick = () => ctrl && ctrl.queueAction('dash');
   document.getElementById('b-rest').onclick = () => { restToggle = !restToggle; };
   document.getElementById('btn-reset').onclick = () => {
     if (!ctrl) return;
@@ -221,7 +218,7 @@
       sy = (Math.random() < 0.5 ? -1 : 1);
     }
 
-    // Walls (teleport clamps here)
+    // Walls (dash clamps here)
     ctx.fillStyle = '#27272a';
     ctx.fillRect(0, 0, WALL_L * z, GROUND_Y * z);
     ctx.fillRect(WALL_R * z, 0, (WORLD_W - WALL_R) * z, GROUND_Y * z);

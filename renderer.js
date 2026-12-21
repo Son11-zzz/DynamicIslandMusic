@@ -6,7 +6,7 @@
 
   const demo = new URLSearchParams(location.search).has('demo');
   const api = window.musicApi || {
-    onMedia: () => {}, onSettings: () => {}, onLyrics: () => {}, like: () => {}, openSettings: () => {}, setVisible: () => {}, islandState: () => {}, islandDragStart: () => {}, islandDragEnd: () => {}, islandDragPing: () => {}, onCollapse: () => {}, onMascotHover: () => {}, control: c => console.log('control', c), setIgnore: () => {}
+    onMedia: () => {}, onSettings: () => {}, onLyrics: () => {}, like: () => {}, openSettings: () => {}, setVisible: () => {}, islandState: () => {}, islandDragStart: () => {}, islandDragEnd: () => {}, islandDragPing: () => {}, onCollapse: () => {}, control: c => console.log('control', c), setIgnore: () => {}
   };
   const bLike = $('bLike'), bShuffle = $('bShuffle'), bRepeat = $('bRepeat'), volume = $('volume'), volHit = $('volHit'), volFill = $('volFill');
   const lyricEl = $('lyric'), lyricText = $('lyricText');
@@ -385,7 +385,7 @@
   island.addEventListener('contextmenu', e => { e.preventDefault(); $('bPlay').click(); });
   island.addEventListener('auxclick', e => { if (e.button === 1) api.control('next'); });
   api.onCollapse(() => { userExpanded = false; peekUntil = 0; refresh(); });
-  // hover: one pair of functions used by the island itself AND by the mascot window that sits on top of it
+  // hover: only triggered when the pointer is over the island itself
   let hoverPending = false;
   function hoverIn() {
     clearTimeout(leaveTimer);
@@ -397,7 +397,6 @@
     hoverPending = false; clearTimeout(hoverTimer); clearTimeout(leaveTimer);
     leaveTimer = setTimeout(() => { if (!dragging && !(idrag && idrag.on)) { userExpanded = false; refresh(); } }, 650);
   }
-  api.onMascotHover(v => { if (v) hoverIn(); else hoverOut(); });     // pointer is over the mascot (a separate window above the island)
   island.addEventListener('mouseenter', hoverIn);
   island.addEventListener('mouseleave', hoverOut);
   island.addEventListener('mousemove', () => { if (userExpanded) clearTimeout(leaveTimer); else hoverIn(); });   // robust if a mouseenter was missed

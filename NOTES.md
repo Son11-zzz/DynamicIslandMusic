@@ -35,7 +35,7 @@ Click-through: `setIgnoreMouseEvents(true,{forward:true})`, bật/tắt theo hit
 - Trạng thái: `hidden / idle / compact / peek / expanded` (kích thước gốc expanded `384×208`). Hover mở rộng (110 ms), rời đi thu lại (650 ms).
 - Tự thu nhỏ: main process đọc vị trí con trỏ thật mỗi 150 ms khi đang expanded, ngoài đảo >700 ms thì gửi `collapse`.
 - Hỗ trợ nhiều màn hình: kéo đảo sang màn hình khác bằng chuột hoặc chọn màn hình trong Tray / Cài đặt; `clampPos()`, snap mép trên (`< 26*S`) và giữa (`< 30px`), lưu `settings.display` và `settings.islandPos`. Watchdog 1,2 s không có ping thì tự thả.
-- Hover do `hoverIn/hoverOut` trong `renderer.js` dùng chung cho đảo và cho nhân vật (`mascot-hover`).
+- Hover do `hoverIn/hoverOut` trong `renderer.js` chỉ kích hoạt khi rê chuột vào đảo (không mở rộng khi rê chuột vào nhân vật).
 - Đảo được thiết kế dạng viên thuốc **3D trong suốt (liquid glass)** với viền kính bắt sáng, bóng vòm phản chiếu phía trên (`::before`), ánh khúc xạ phía dưới (`::after`), và 3 chủ đề `dark` / `light` / `accent`.
 
 ### Nhân vật (`mascot-main.js`)
@@ -43,7 +43,7 @@ Chế độ: `stand | walk | drag | fall | chute | ground | rocket`. Hỗ trợ 
 - **Claude**: pixel art dựng bằng SVG rect từ bản đồ ASCII (16×11), màu tai nghe theo `--accent`, nhảy dù khi rơi, bay tên lửa về đảo.
 - **Kiếm khách (`samurai`)**: sprite sheet `assets/samurai.png` (1024×576, 8×4 ô 128×144, scale hiển thị 38×42.75 trong khung 48×33 bằng đúng kích cỡ Claude). Khi đi bộ trong đảo thỉnh thoảng rút kiếm chém, chạm đất taskbar sẽ khuỵu gối rồi chém, và nhảy parabol về đảo thay vì tên lửa.
 - **Mèo (`cat`)**: sprite sheet `assets/cat.png` (768×480, 6×5 ô 128×96, hiển thị 56×42). Có hoạt ảnh đi bộ, ngồi/liếm tay khi đứng yên, cuộn tròn ngủ kèm Zzz khi dừng nhạc, nhảy parabol về đảo và rũ lông (`shake`).
-- **Itachi (`itachi`)**: hệ thống hoạt ảnh pixel-art chuyên biệt `itachi-engine.js` + `assets/atlas.png` (`1750×811`, độ chi tiết cao `88 px`, hard alpha `[0,255]`, render Canvas nearest-neighbor HiDPI mượt mà theo từng nấc 5% của slider) & `assets/atlas.json` (xem `ANIMATION_README.md`). Đủ 9 trạng thái: `idle`, `idle_bat` (ngẫu nhiên 6–10s), `walk`, `run`, `jump` (vật lý), `rest`, `cast_lightning` (7f), `fire_breath` (10f + cầu lửa bay rời), `teleport` (14f + tàng hình/dịch chuyển), có input buffer 150 ms và không bị cắt chiêu trước `cancelWindow`.
+- **Itachi (`itachi`)**: hệ thống hoạt ảnh pixel-art chuyên biệt `itachi-engine.js` + `assets/atlas.png` & `assets/atlas.json` (xem `ANIMATION_README.md`), dựng từ 4 sprite sheet nền xanh trong `assets/raw/itachi_*.png` (`python tools/build_sprites.py`), cùng một tỉ lệ (`88 px` cao khi đứng, hard alpha `[0,255]`, render Canvas nearest-neighbor HiDPI). Trạng thái: `idle`, `walk` (8f), `run` (8f), `dash` (6f, lướt), `jump` (6f, vật lý), `fall` (8f, áo tung bay khi rơi từ đảo), `rest` (8f, ngồi nghỉ) + `getup` (đứng dậy), `cast_lightning` (7f) và `fire_breath` (10f + cầu lửa bay rời). Sấm sét giữ tư thế tụ lực (frame 3) ngẫu nhiên 1–2 s rồi cầu to ra và tung chiêu. **Chỉ ngồi nghỉ khi không có nhạc**; có nhạc thì đứng dậy ngay. Có input buffer 150 ms và không bị cắt chiêu trước `cancelWindow`.
 - Đi bộ trong viên thuốc (scale `DS = 2/3`); khi mở rộng thì đứng góc dưới phải để không che nút. Watchdog 20 s ép về đảo; kéo >1,2 s không ping thì tự thả.
 - Vòng lặp thích ứng: 16 ms khi đang di chuyển/chém, 100 ms khi đứng yên.
 - Nốt nhạc: tối đa 2 nốt cùng lúc, 5 màu, mỗi nốt ~1,8 s.

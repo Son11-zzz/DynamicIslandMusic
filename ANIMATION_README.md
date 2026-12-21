@@ -3,10 +3,10 @@
 This project implements a complete, non-truncated 2D pixel-art animation pipeline and state machine for Itachi across the Electron Dynamic Island app and standalone browser tools.
 
 ## Directory Layout
-- `assets/raw/` — original green-screen AI sprite sheets (`Bat.png`, `fireball.png`, `fix.png`)
-- `assets/atlas.png` — final high-detail transparent sprite atlas (`1750×811`, `nativeStandingHeight: 88`, `logicalStandingHeight: 44`, strict binary alpha `[0, 255]`, `0` green chroma pixels)
+- `assets/raw/` — green-screen AI sprite sheets in use: `itachi_skills.png` (lightning 7f / fire 10f), `itachi_walkrun.png`, `itachi_dashjump.png`, `itachi_restfall.png` (older `Bat.png`, `fireball.png`, `fix.png`, `skills.png` are no longer used)
+- `assets/atlas.png` — final high-detail transparent sprite atlas (`nativeStandingHeight: 88`, `logicalStandingHeight: 44`, one shared scale for all sheets, strict binary alpha `[0, 255]`, `0` green chroma pixels)
 - `assets/atlas.json` — animation rectangles, anchor points, per-frame durations, cancel windows, invulnerable frames, and events
-- `assets/debug_frames.png` / `assets/debug_atlas.png` — visual verification images from Phase 1
+- `assets/debug_atlas.png` — every animation row with cell grid and red anchor crosshair
 - `tools/build_sprites.py` — automated Python asset pipeline (Pillow + NumPy)
 - `tools/preview.html` — Phase 1 frame-by-frame inspector (onion skin, red anchor crosshair, integer zoom, event log)
 - `tools/sandbox.html` — playable Phases 2–5 test stage (full keyboard controls, hitboxes, 16px ruler, 150ms buffer bar)
@@ -46,12 +46,14 @@ Each entry under `animations` defines:
 ```
 - **Per-frame timing**: edit `frames[i].duration` (in milliseconds). Frame indices in `events`, `cancelWindowFrame`, and `invulnerableFrames` are **0-based** (`f1` = `0`).
 - **Cancel window**: `cancelWindowFrame` sets the first recovery frame where buffered inputs may cancel remaining recovery.
+- **Hold (charge pose)**: `hold: { frame, minMs, maxMs }` freezes a committed skill on that frame for a random time (`cast_lightning`: frame index 2, 1000–2000 ms).
+- **Sequences**: `sequence` + `loopFrom` play an intro once, then loop from that sequence index (`rest`, `fall`). `getup` is `rest` reversed.
 - **Invulnerability**: `invulnerableFrames: [start, end]` is inclusive (e.g., `[3, 10]` = `f4..f11`).
 - **Supported events**:
   - `spawnHitbox`, `endHitbox`
   - `screenShakeSmall`
-  - `spawnFireProjectile` (crops the detached fireball from `fire_breath` frame 8 and travels forward)
-  - `hideShadow`, `disableCollision`, `teleportMove`, `reappear`, `enableCollision`
+  - `spawnFireProjectile` (crops the detached fireball from `fire_breath` frame 8 and travels forward from `fireProjectileOffset`)
+  - `dashBurst` (sets forward velocity for `dash`)
 
 ## Running Verification
 ```bash
@@ -62,4 +64,4 @@ Open `tools/preview.html` or `tools/sandbox.html` directly in any browser to ins
 ## Sandbox Controls
 - `A/D` or `←/→`: Walk · `Shift` + Move: Run · `S/↓`: Rest
 - `Space/W/↑`: Physics jump (`crouch → takeoff → rise → apex → fall → land`)
-- `J`: `cast_lightning` · `K`: `fire_breath` · `L`: `teleport` · `B`: `idle_bat`
+- `J`: `cast_lightning` (charges 1–2 s on frame 3) · `K`: `fire_breath` · `L`: `dash`

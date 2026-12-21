@@ -265,19 +265,20 @@
     if (s.groom && !wasGroom) groomStart = performance.now();
     wasGroom = !!s.groom;
     if (s.itachi) {
-      // Pre-spawn a visible note during startup so .zap / .burn hits are clearly visible
+      // Pre-spawn a visible note during startup so .zap / .burn / .cut hits are clearly visible
       if (s.itachi.anim !== lastItachiAnim && (s.itachi.anim === 'cast_lightning' || s.itachi.anim === 'fire_breath')) {
         ensureFrontNote(s.itachi.facing);
       }
       lastItachiAnim = s.itachi.anim;
       if (s.itachi.noteHitSeq > lastNoteHitSeq) {
         lastNoteHitSeq = s.itachi.noteHitSeq;
-        triggerNoteHitInstant(s.itachi.facing, s.itachi.noteHitKind === 'fire' ? 'burn' : 'zap');
+        triggerNoteHitInstant(s.itachi.facing, s.itachi.noteHitKind === 'fire' ? 'burn' : s.itachi.noteHitKind === 'slash' ? 'cut' : 'zap');
       }
       if (s.itachi.projSeq > lastProjSeq) {
         lastProjSeq = s.itachi.projSeq;
         const dir = s.itachi.facing === -1 ? -1 : 1;
-        itachiProjs.push({ x: dir * 38, y: -26, vx: dir * 185, facing: dir, age: 0, life: 420 });
+        const po = (itachiAtlas && itachiAtlas.fireProjectileOffset) || { x: 38, y: -26 };
+        itachiProjs.push({ x: dir * po.x, y: po.y, vx: dir * 185, facing: dir, age: 0, life: 420 });
       }
       if (s.itachi.shakeSeq > lastShakeSeq) {
         lastShakeSeq = s.itachi.shakeSeq;
@@ -317,8 +318,6 @@
     setIgnore(!(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom));
   });
   document.addEventListener('mouseleave', () => { if (!dragging) setIgnore(true); });
-  hit.addEventListener('mouseenter', () => api.hover(true));
-  hit.addEventListener('mouseleave', () => api.hover(false));
   let down = null, pingT = null, clickT = null;
   hit.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
