@@ -633,7 +633,7 @@
     // Charge pose: the artwork is a single still, so crackle it with animated pixel arcs + a pulsing core
     const lc = atlas.lightningCharge;
     if (lc && state.anim === 'cast_lightning' && state.frame === lc.frame) {
-      drawLightningCharge(ctx, lc, ax, ay, effScale, facing, opts.time != null ? opts.time : Date.now());
+      drawLightningCharge(ctx, lc, ax, ay, effScale, facing, opts.time != null ? opts.time : Date.now(), (atlas.nativeStandingHeight || 88) / 88);
     }
   }
 
@@ -647,8 +647,9 @@
     };
   }
 
-  function drawLightningCharge(ctx, lc, ax, ay, effScale, facing, timeMs) {
-    const px = Math.max(1, Math.round(effScale));            // one "native pixel" on screen
+  function drawLightningCharge(ctx, lc, ax, ay, effScale, facing, timeMs, detail) {
+    const unit = effScale * (detail || 1);                   // size of a 88px-era pixel, independent of atlas resolution
+    const px = Math.max(1, Math.round(unit));
     const cx = Math.round(ax + lc.x * effScale * facing);
     const cy = Math.round(ay + lc.y * effScale);
     const tick = Math.floor(timeMs / 60);
@@ -658,7 +659,7 @@
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     // pulsing glow rings (square pixels)
-    const r = Math.round((lc.r + 2 + pulse * 3) * effScale);
+    const r = Math.round(lc.r * effScale + (2 + pulse * 3) * unit);
     ctx.globalAlpha = 0.28;
     rect(cx - r, cy - r, r * 2, r * 2, '#5fd3ff');
     ctx.globalAlpha = 0.5;
@@ -673,18 +674,18 @@
       const steps = 3 + Math.floor(rnd() * 5);
       for (let i = 0; i < steps; i++) {
         ang += (rnd() - 0.5) * 1.5;
-        const len = (2 + rnd() * 3) * effScale;
+        const len = (2 + rnd() * 3) * unit;
         x += Math.cos(ang) * len;
         y += Math.sin(ang) * len * 0.9;
         const col = i % 3 === 0 ? '#ffffff' : (i % 3 === 1 ? '#bff6ff' : '#5fd3ff');
         rect(Math.round(x), Math.round(y), px, px, col);
         if (i > 0 && rnd() < 0.22) {
-          rect(Math.round(x + (rnd() - 0.5) * 6 * effScale), Math.round(y + (rnd() - 0.5) * 6 * effScale), px, px, '#ffffff');
+          rect(Math.round(x + (rnd() - 0.5) * 6 * unit), Math.round(y + (rnd() - 0.5) * 6 * unit), px, px, '#ffffff');
         }
       }
     }
     // bright core, flickering size
-    const k = Math.round((1 + pulse * 2) * effScale);
+    const k = Math.round((1 + pulse * 2) * unit);
     rect(cx - k, cy - k, k * 2, k * 2, '#ffffff');
     ctx.restore();
   }

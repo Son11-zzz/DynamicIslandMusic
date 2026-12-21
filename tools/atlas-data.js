@@ -1,18 +1,18 @@
 window.ATLAS_DATA = {
   "image": "atlas.png",
   "size": {
-    "w": 920,
-    "h": 812
+    "w": 1830,
+    "h": 1619
   },
-  "nativeStandingHeight": 88,
+  "nativeStandingHeight": 176,
   "logicalStandingHeight": 44,
   "animations": {
     "idle": {
-      "cellWidth": 34,
-      "cellHeight": 88,
+      "cellWidth": 66,
+      "cellHeight": 176,
       "anchor": {
-        "x": 17,
-        "y": 88
+        "x": 33,
+        "y": 176
       },
       "loop": true,
       "committed": false,
@@ -22,24 +22,24 @@ window.ATLAS_DATA = {
       "hold": null,
       "sequence": null,
       "loopFrom": null,
-      "sourceScale": 3.9659,
+      "sourceScale": 1.983,
       "events": {},
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 34,
-          "h": 88,
+          "w": 66,
+          "h": 176,
           "duration": 200
         }
       ]
     },
     "walk": {
-      "cellWidth": 45,
-      "cellHeight": 89,
+      "cellWidth": 91,
+      "cellHeight": 177,
       "anchor": {
-        "x": 21,
-        "y": 88
+        "x": 43,
+        "y": 176
       },
       "loop": true,
       "committed": false,
@@ -49,73 +49,73 @@ window.ATLAS_DATA = {
       "hold": null,
       "sequence": null,
       "loopFrom": null,
-      "sourceScale": 3.9659,
+      "sourceScale": 1.983,
       "events": {},
       "frames": [
         {
           "x": 0,
-          "y": 88,
-          "w": 45,
-          "h": 89,
+          "y": 176,
+          "w": 91,
+          "h": 177,
           "duration": 100
         },
         {
-          "x": 45,
-          "y": 88,
-          "w": 45,
-          "h": 89,
+          "x": 91,
+          "y": 176,
+          "w": 91,
+          "h": 177,
           "duration": 100
         },
         {
-          "x": 90,
-          "y": 88,
-          "w": 45,
-          "h": 89,
+          "x": 182,
+          "y": 176,
+          "w": 91,
+          "h": 177,
           "duration": 100
         },
         {
-          "x": 135,
-          "y": 88,
-          "w": 45,
-          "h": 89,
+          "x": 273,
+          "y": 176,
+          "w": 91,
+          "h": 177,
           "duration": 100
         },
         {
-          "x": 180,
-          "y": 88,
-          "w": 45,
-          "h": 89,
+          "x": 364,
+          "y": 176,
+          "w": 91,
+          "h": 177,
           "duration": 100
         },
         {
-          "x": 225,
-          "y": 88,
-          "w": 45,
-          "h": 89,
+          "x": 455,
+          "y": 176,
+          "w": 91,
+          "h": 177,
           "duration": 100
         },
         {
-          "x": 270,
-          "y": 88,
-          "w": 45,
-          "h": 89,
+          "x": 546,
+          "y": 176,
+          "w": 91,
+          "h": 177,
           "duration": 100
         },
         {
-          "x": 315,
-          "y": 88,
-          "w": 45,
-          "h": 89,
+          "x": 637,
+          "y": 176,
+          "w": 91,
+          "h": 177,
           "duration": 100
         }
       ]
     },
     "run": {
-      "cellWidth": 64,
-      "cellHeight": 85,
+      "cellWidth": 126,
+      "cellHeight": 168,
       "anchor": {
-        "x": 31,
-        "y": 84
+        "x": 62,
+        "y": 167
       },
       "loop": true,
       "committed": false,
@@ -125,73 +125,73 @@ window.ATLAS_DATA = {
       "hold": null,
       "sequence": null,
       "loopFrom": null,
-      "sourceScale": 3.9659,
+      "sourceScale": 1.983,
       "events": {},
       "frames": [
         {
           "x": 0,
-          "y": 177,
-          "w": 64,
-          "h": 85,
+          "y": 353,
+          "w": 126,
+          "h": 168,
           "duration": 65
         },
         {
-          "x": 64,
-          "y": 177,
-          "w": 64,
-          "h": 85,
+          "x": 126,
+          "y": 353,
+          "w": 126,
+          "h": 168,
           "duration": 65
         },
         {
-          "x": 128,
-          "y": 177,
-          "w": 64,
-          "h": 85,
+          "x": 252,
+          "y": 353,
+          "w": 126,
+          "h": 168,
           "duration": 65
         },
         {
-          "x": 192,
-          "y": 177,
-          "w": 64,
-          "h": 85,
+          "x": 378,
+          "y": 353,
+          "w": 126,
+          "h": 168,
           "duration": 65
         },
         {
-          "x": 256,
-          "y": 177,
-          "w": 64,
-          "h": 85,
+          "x": 504,
+          "y": 353,
+          "w": 126,
+          "h": 168,
           "duration": 65
         },
         {
-          "x": 320,
-          "y": 177,
-          "w": 64,
-          "h": 85,
+          "x": 630,
+          "y": 353,
+          "w": 126,
+          "h": 168,
           "duration": 65
         },
         {
-          "x": 384,
-          "y": 177,
-          "w": 64,
-          "h": 85,
+          "x": 756,
+          "y": 353,
+          "w": 126,
+          "h": 168,
           "duration": 65
         },
         {
-          "x": 448,
-          "y": 177,
-          "w": 64,
-          "h": 85,
+          "x": 882,
+          "y": 353,
+          "w": 126,
+          "h": 168,
           "duration": 65
         }
       ]
     },
     "dash": {
-      "cellWidth": 103,
-      "cellHeight": 89,
+      "cellWidth": 205,
+      "cellHeight": 177,
       "anchor": {
-        "x": 44,
-        "y": 88
+        "x": 88,
+        "y": 176
       },
       "loop": false,
       "committed": true,
@@ -201,7 +201,7 @@ window.ATLAS_DATA = {
       "hold": null,
       "sequence": null,
       "loopFrom": null,
-      "sourceScale": 3.9659,
+      "sourceScale": 1.983,
       "events": {
         "1": [
           "dashBurst"
@@ -210,54 +210,54 @@ window.ATLAS_DATA = {
       "frames": [
         {
           "x": 0,
-          "y": 262,
-          "w": 103,
-          "h": 89,
+          "y": 521,
+          "w": 205,
+          "h": 177,
           "duration": 110
         },
         {
-          "x": 103,
-          "y": 262,
-          "w": 103,
-          "h": 89,
+          "x": 205,
+          "y": 521,
+          "w": 205,
+          "h": 177,
           "duration": 70
         },
         {
-          "x": 206,
-          "y": 262,
-          "w": 103,
-          "h": 89,
+          "x": 410,
+          "y": 521,
+          "w": 205,
+          "h": 177,
           "duration": 80
         },
         {
-          "x": 309,
-          "y": 262,
-          "w": 103,
-          "h": 89,
+          "x": 615,
+          "y": 521,
+          "w": 205,
+          "h": 177,
           "duration": 80
         },
         {
-          "x": 412,
-          "y": 262,
-          "w": 103,
-          "h": 89,
+          "x": 820,
+          "y": 521,
+          "w": 205,
+          "h": 177,
           "duration": 100
         },
         {
-          "x": 515,
-          "y": 262,
-          "w": 103,
-          "h": 89,
+          "x": 1025,
+          "y": 521,
+          "w": 205,
+          "h": 177,
           "duration": 120
         }
       ]
     },
     "jump": {
-      "cellWidth": 75,
-      "cellHeight": 101,
+      "cellWidth": 151,
+      "cellHeight": 202,
       "anchor": {
-        "x": 34,
-        "y": 100
+        "x": 69,
+        "y": 200
       },
       "loop": false,
       "committed": false,
@@ -267,59 +267,59 @@ window.ATLAS_DATA = {
       "hold": null,
       "sequence": null,
       "loopFrom": null,
-      "sourceScale": 3.9659,
+      "sourceScale": 1.983,
       "events": {},
       "frames": [
         {
           "x": 0,
-          "y": 351,
-          "w": 75,
-          "h": 101,
+          "y": 698,
+          "w": 151,
+          "h": 202,
           "duration": 80
         },
         {
-          "x": 75,
-          "y": 351,
-          "w": 75,
-          "h": 101,
+          "x": 151,
+          "y": 698,
+          "w": 151,
+          "h": 202,
           "duration": 80
         },
         {
-          "x": 150,
-          "y": 351,
-          "w": 75,
-          "h": 101,
+          "x": 302,
+          "y": 698,
+          "w": 151,
+          "h": 202,
           "duration": 80
         },
         {
-          "x": 225,
-          "y": 351,
-          "w": 75,
-          "h": 101,
+          "x": 453,
+          "y": 698,
+          "w": 151,
+          "h": 202,
           "duration": 80
         },
         {
-          "x": 300,
-          "y": 351,
-          "w": 75,
-          "h": 101,
+          "x": 604,
+          "y": 698,
+          "w": 151,
+          "h": 202,
           "duration": 80
         },
         {
-          "x": 375,
-          "y": 351,
-          "w": 75,
-          "h": 101,
+          "x": 755,
+          "y": 698,
+          "w": 151,
+          "h": 202,
           "duration": 80
         }
       ]
     },
     "fall": {
-      "cellWidth": 63,
-      "cellHeight": 91,
+      "cellWidth": 124,
+      "cellHeight": 182,
       "anchor": {
-        "x": 30,
-        "y": 91
+        "x": 60,
+        "y": 182
       },
       "loop": true,
       "committed": false,
@@ -336,73 +336,73 @@ window.ATLAS_DATA = {
         5
       ],
       "loopFrom": 2,
-      "sourceScale": 3.9659,
+      "sourceScale": 1.983,
       "events": {},
       "frames": [
         {
           "x": 0,
-          "y": 452,
-          "w": 63,
-          "h": 91,
+          "y": 900,
+          "w": 124,
+          "h": 182,
           "duration": 90
         },
         {
-          "x": 63,
-          "y": 452,
-          "w": 63,
-          "h": 91,
+          "x": 124,
+          "y": 900,
+          "w": 124,
+          "h": 182,
           "duration": 90
         },
         {
-          "x": 126,
-          "y": 452,
-          "w": 63,
-          "h": 91,
+          "x": 248,
+          "y": 900,
+          "w": 124,
+          "h": 182,
           "duration": 80
         },
         {
-          "x": 189,
-          "y": 452,
-          "w": 63,
-          "h": 91,
+          "x": 372,
+          "y": 900,
+          "w": 124,
+          "h": 182,
           "duration": 80
         },
         {
-          "x": 252,
-          "y": 452,
-          "w": 63,
-          "h": 91,
+          "x": 496,
+          "y": 900,
+          "w": 124,
+          "h": 182,
           "duration": 80
         },
         {
-          "x": 315,
-          "y": 452,
-          "w": 63,
-          "h": 91,
+          "x": 620,
+          "y": 900,
+          "w": 124,
+          "h": 182,
           "duration": 80
         },
         {
-          "x": 378,
-          "y": 452,
-          "w": 63,
-          "h": 91,
+          "x": 744,
+          "y": 900,
+          "w": 124,
+          "h": 182,
           "duration": 110
         },
         {
-          "x": 441,
-          "y": 452,
-          "w": 63,
-          "h": 91,
+          "x": 868,
+          "y": 900,
+          "w": 124,
+          "h": 182,
           "duration": 110
         }
       ]
     },
     "rest": {
-      "cellWidth": 63,
-      "cellHeight": 88,
+      "cellWidth": 123,
+      "cellHeight": 176,
       "anchor": {
-        "x": 31,
-        "y": 88
+        "x": 61,
+        "y": 176
       },
       "loop": true,
       "committed": false,
@@ -425,73 +425,73 @@ window.ATLAS_DATA = {
         3
       ],
       "loopFrom": 3,
-      "sourceScale": 3.9659,
+      "sourceScale": 1.983,
       "events": {},
       "frames": [
         {
           "x": 0,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 170
         },
         {
-          "x": 63,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "x": 123,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 170
         },
         {
-          "x": 126,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "x": 246,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 200
         },
         {
-          "x": 189,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "x": 369,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 800
         },
         {
-          "x": 252,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "x": 492,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 650
         },
         {
-          "x": 315,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "x": 615,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 650
         },
         {
-          "x": 378,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "x": 738,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 650
         },
         {
-          "x": 441,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "x": 861,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 650
         }
       ]
     },
     "cast_lightning": {
-      "cellWidth": 125,
-      "cellHeight": 89,
+      "cellWidth": 249,
+      "cellHeight": 177,
       "anchor": {
-        "x": 39,
-        "y": 88
+        "x": 77,
+        "y": 176
       },
       "loop": false,
       "committed": true,
@@ -505,7 +505,7 @@ window.ATLAS_DATA = {
       },
       "sequence": null,
       "loopFrom": null,
-      "sourceScale": 3.9659,
+      "sourceScale": 1.983,
       "events": {
         "4": [
           "spawnHitbox"
@@ -517,61 +517,61 @@ window.ATLAS_DATA = {
       "frames": [
         {
           "x": 0,
-          "y": 631,
-          "w": 125,
-          "h": 89,
+          "y": 1258,
+          "w": 249,
+          "h": 177,
           "duration": 100
         },
         {
-          "x": 125,
-          "y": 631,
-          "w": 125,
-          "h": 89,
+          "x": 249,
+          "y": 1258,
+          "w": 249,
+          "h": 177,
           "duration": 130
         },
         {
-          "x": 250,
-          "y": 631,
-          "w": 125,
-          "h": 89,
+          "x": 498,
+          "y": 1258,
+          "w": 249,
+          "h": 177,
           "duration": 140
         },
         {
-          "x": 375,
-          "y": 631,
-          "w": 125,
-          "h": 89,
+          "x": 747,
+          "y": 1258,
+          "w": 249,
+          "h": 177,
           "duration": 320
         },
         {
-          "x": 500,
-          "y": 631,
-          "w": 125,
-          "h": 89,
+          "x": 996,
+          "y": 1258,
+          "w": 249,
+          "h": 177,
           "duration": 110
         },
         {
-          "x": 625,
-          "y": 631,
-          "w": 125,
-          "h": 89,
+          "x": 1245,
+          "y": 1258,
+          "w": 249,
+          "h": 177,
           "duration": 130
         },
         {
-          "x": 750,
-          "y": 631,
-          "w": 125,
-          "h": 89,
+          "x": 1494,
+          "y": 1258,
+          "w": 249,
+          "h": 177,
           "duration": 170
         }
       ]
     },
     "fire_breath": {
-      "cellWidth": 92,
-      "cellHeight": 92,
+      "cellWidth": 183,
+      "cellHeight": 184,
       "anchor": {
-        "x": 23,
-        "y": 92
+        "x": 45,
+        "y": 184
       },
       "loop": false,
       "committed": true,
@@ -581,7 +581,7 @@ window.ATLAS_DATA = {
       "hold": null,
       "sequence": null,
       "loopFrom": null,
-      "sourceScale": 3.9659,
+      "sourceScale": 1.983,
       "events": {
         "6": [
           "spawnHitbox",
@@ -595,82 +595,82 @@ window.ATLAS_DATA = {
       "frames": [
         {
           "x": 0,
-          "y": 720,
-          "w": 92,
-          "h": 92,
+          "y": 1435,
+          "w": 183,
+          "h": 184,
           "duration": 90
         },
         {
-          "x": 92,
-          "y": 720,
-          "w": 92,
-          "h": 92,
+          "x": 183,
+          "y": 1435,
+          "w": 183,
+          "h": 184,
           "duration": 100
         },
         {
-          "x": 184,
-          "y": 720,
-          "w": 92,
-          "h": 92,
+          "x": 366,
+          "y": 1435,
+          "w": 183,
+          "h": 184,
           "duration": 130
         },
         {
-          "x": 276,
-          "y": 720,
-          "w": 92,
-          "h": 92,
+          "x": 549,
+          "y": 1435,
+          "w": 183,
+          "h": 184,
           "duration": 120
         },
         {
-          "x": 368,
-          "y": 720,
-          "w": 92,
-          "h": 92,
+          "x": 732,
+          "y": 1435,
+          "w": 183,
+          "h": 184,
           "duration": 110
         },
         {
-          "x": 460,
-          "y": 720,
-          "w": 92,
-          "h": 92,
+          "x": 915,
+          "y": 1435,
+          "w": 183,
+          "h": 184,
           "duration": 90
         },
         {
-          "x": 552,
-          "y": 720,
-          "w": 92,
-          "h": 92,
+          "x": 1098,
+          "y": 1435,
+          "w": 183,
+          "h": 184,
           "duration": 140
         },
         {
-          "x": 644,
-          "y": 720,
-          "w": 92,
-          "h": 92,
+          "x": 1281,
+          "y": 1435,
+          "w": 183,
+          "h": 184,
           "duration": 160
         },
         {
-          "x": 736,
-          "y": 720,
-          "w": 92,
-          "h": 92,
+          "x": 1464,
+          "y": 1435,
+          "w": 183,
+          "h": 184,
           "duration": 160
         },
         {
-          "x": 828,
-          "y": 720,
-          "w": 92,
-          "h": 92,
+          "x": 1647,
+          "y": 1435,
+          "w": 183,
+          "h": 184,
           "duration": 100
         }
       ]
     },
     "getup": {
-      "cellWidth": 63,
-      "cellHeight": 88,
+      "cellWidth": 123,
+      "cellHeight": 176,
       "anchor": {
-        "x": 31,
-        "y": 88
+        "x": 61,
+        "y": 176
       },
       "loop": false,
       "committed": false,
@@ -680,47 +680,47 @@ window.ATLAS_DATA = {
       "hold": null,
       "sequence": null,
       "loopFrom": null,
-      "sourceScale": 3.9659,
+      "sourceScale": 1.983,
       "events": {},
       "frames": [
         {
-          "x": 126,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "x": 246,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 140
         },
         {
-          "x": 63,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "x": 123,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 140
         },
         {
           "x": 0,
-          "y": 543,
-          "w": 63,
-          "h": 88,
+          "y": 1082,
+          "w": 123,
+          "h": 176,
           "duration": 140
         }
       ]
     }
   },
   "fireProjectileCrop": {
-    "x": 37,
-    "y": 12,
-    "w": 41,
-    "h": 34
+    "x": 74,
+    "y": 27,
+    "w": 79,
+    "h": 64
   },
   "fireProjectileOffset": {
-    "x": 17.2,
-    "y": -31.5
+    "x": 17.1,
+    "y": -31.2
   },
   "lightningCharge": {
     "frame": 2,
-    "x": -7,
-    "y": -21,
-    "r": 8
+    "x": -14,
+    "y": -40,
+    "r": 15
   }
 };

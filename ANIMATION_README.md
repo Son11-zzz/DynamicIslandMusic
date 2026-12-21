@@ -4,7 +4,7 @@ This project implements a complete, non-truncated 2D pixel-art animation pipelin
 
 ## Directory Layout
 - `assets/raw/` — green-screen AI sprite sheets in use: `itachi_skills.png` (lightning 7f / fire 10f), `itachi_walkrun.png`, `itachi_dashjump.png`, `itachi_restfall.png` (older `Bat.png`, `fireball.png`, `fix.png`, `skills.png` are no longer used)
-- `assets/atlas.png` — final high-detail transparent sprite atlas (`nativeStandingHeight: 88`, `logicalStandingHeight: 44`, one shared scale for all sheets, strict binary alpha `[0, 255]`, `0` green chroma pixels)
+- `assets/atlas.png` — final high-detail transparent sprite atlas (`nativeStandingHeight: 176`, `logicalStandingHeight: 44`, one shared scale for all sheets, strict binary alpha `[0, 255]`, `0` green chroma pixels)
 - `assets/atlas.json` — animation rectangles, anchor points, per-frame durations, cancel windows, invulnerable frames, and events
 - `assets/debug_atlas.png` — every animation row with cell grid and red anchor crosshair
 - `tools/build_sprites.py` — automated Python asset pipeline (Pillow + NumPy)

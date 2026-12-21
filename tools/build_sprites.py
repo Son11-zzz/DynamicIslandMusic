@@ -26,7 +26,7 @@ RAW_DIR = os.path.join(ROOT, "assets", "raw")
 ASSETS_DIR = os.path.join(ROOT, "assets")
 TOOLS_DIR = os.path.join(ROOT, "tools")
 
-NATIVE_STAND_H = 88   # native standing height in the atlas (high detail)
+NATIVE_STAND_H = 176   # native standing height in the atlas (high detail)
 LOGICAL_STAND_H = 44  # world/physics logical standing height (speeds/hitboxes/slider scale)
 MIN_COMP_AREA = 8     # ignore chroma-key dust below this many pixels
 MAJOR_AREA = 5000     # a component this big is a character body (or a big detached effect)
