@@ -15,7 +15,7 @@ app.commandLine.appendSwitch('no-pings');
 app.commandLine.appendSwitch('disable-sync');
 app.commandLine.appendSwitch('disable-spell-checking');
 app.commandLine.appendSwitch('renderer-process-limit', '1');
-app.setAppUserModelId('com.local.xs');
+app.setAppUserModelId('com.son11zzz.xs');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }   // second launch: hand over to the running instance and stop here
 
@@ -33,6 +33,7 @@ let anchor = { x: 'center', y: 'top' };
 const toIsland = (ch, p) => { if (win && !win.isDestroyed()) win.webContents.send(ch, p); };
 const createMascot = require('./mascot-main');
 const lyrics = require('./lyrics');
+const updater = require('./updater');
 let last = null, cachedArt = '', buf = '';
 
 // ---------- settings ----------
@@ -386,6 +387,7 @@ function buildTray() {
       { label: 'Màn hình', submenu: displays, visible: displays.length > 1 },
       { type: 'separator' },
       { label: 'Cài đặt…', click: openSettings },
+      ...updater.menuItems(),
       { label: 'Thoát', click: () => app.quit() }
     ]);
   };
@@ -413,6 +415,7 @@ app.whenReady().then(() => {
     }, 14000);
   }
   buildTray();
+  updater.init();
   if (!process.env.ISLAND_DEMO) startHelper();
   globalShortcut.register('Control+Alt+Space', () => send('toggle'));
   globalShortcut.register('Control+Alt+Right', () => send('next'));

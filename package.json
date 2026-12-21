@@ -3,21 +3,22 @@
   "version": "2.0.1",
   "productName": "Xs",
   "description": "Xs - Dynamic Island style music widget for Windows (YouTube, Spotify, ...)",
-  "author": "Xs",
+  "author": "Son11-zzz",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "demo": "set ISLAND_DEMO=1&& electron .",
     "build:media": "powershell -NoProfile -ExecutionPolicy Bypass -File build-media.ps1",
     "dist": "electron-builder --win nsis",
-    "dist:portable": "electron-builder --win portable"
+    "dist:portable": "electron-builder --win portable",
+    "release": "electron-builder --win nsis --publish always"
   },
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "com.local.xs",
+    "appId": "com.son11zzz.xs",
     "productName": "Xs",
     "copyright": "Xs",
     "directories": {
@@ -68,6 +69,21 @@
     "electronLanguages": [
       "vi",
       "en-US"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Son11-zzz",
+        "repo": "DynamicIslandMusic",
+        "releaseType": "release"
+      }
     ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Son11-zzz/DynamicIslandMusic.git"
   }
 }

@@ -31,7 +31,7 @@ function parseLrc(lrc) {
 async function req(url) {
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
   try {
-    const r = await fetch(url, { signal: ctl.signal, headers: { 'User-Agent': 'Xs Dynamic Island (https://github.com/local/xs)' } });
+    const r = await fetch(url, { signal: ctl.signal, headers: { 'User-Agent': 'Xs Dynamic Island (https://github.com/Son11-zzz/DynamicIslandMusic)' } });
     if (!r.ok) return null;
     return await r.json();
   } catch { return null; } finally { clearTimeout(to); }
