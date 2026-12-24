@@ -1,4 +1,4 @@
-# Xs – Dynamic Island nhạc cho Windows (v2.0.1)
+# Xs – Dynamic Island nhạc cho Windows (v2.0.3)
 
 App Electron chạy local, hiển thị nhạc đang phát (YouTube, Spotify, YouTube Music, SoundCloud, Apple Music…) kiểu Dynamic Island, kèm nhân vật pixel đeo tai nghe.
 
