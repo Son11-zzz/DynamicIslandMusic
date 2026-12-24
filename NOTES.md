@@ -7,6 +7,7 @@ App Electron chạy local, hiển thị nhạc đang phát (YouTube, Spotify, Yo
 npm install        # nếu thiếu node_modules
 npm start          # chạy app
 npm run demo       # chạy chế độ demo (nhạc & lời giả)
+npm test           # chạy test (engine Itachi, lời bài hát, cú pháp các file .js)
 npm run build:media # biên dịch lại media.exe từ media.cs
 npm run dist       # đóng gói bộ cài NSIS (.exe) vào dist\
 ```
@@ -29,6 +30,7 @@ Click-through: `setIgnoreMouseEvents(true,{forward:true})`, bật/tắt theo hit
 
 ### Lời bài hát (`lyrics.js`)
 - Tra cứu lời đồng bộ theo thời gian thực qua LRCLIB (`https://lrclib.net/api/`), có cache theo bài hát trong main process.
+- Lỗi mạng / lỗi máy chủ không được cache như "không có lời": `get()` sẽ reject, `getWithRetry()` thử lại sau 10 s, 20 s, 40 s… khi bài đó còn đang phát.
 - Hiển thị dòng lời hiện tại khi đảo ở trạng thái `expanded`.
 
 ### Đảo & Đa màn hình

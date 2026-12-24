@@ -8,6 +8,7 @@
   "scripts": {
     "start": "electron .",
     "demo": "set ISLAND_DEMO=1&& electron .",
+    "test": "node --test tools/test_engine.js tools/test_lyrics.js tools/test_syntax.js",
     "build:media": "powershell -NoProfile -ExecutionPolicy Bypass -File build-media.ps1",
     "dist": "electron-builder --win nsis",
     "dist:portable": "electron-builder --win portable",
