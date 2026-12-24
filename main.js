@@ -714,7 +714,15 @@ async function fetchLyrics(m) {
   const token = ++lyrToken;
   lyr = { key: m.key, synced: [], plain: '', loading: true };
   toIsland('lyrics', lyr);
-  const r = await lyrics.get(m).catch(() => null);
+  const isCurrent = () => token === lyrToken && settings.lyrics && !quitting;
+  const r = await lyrics.getWithRetry(m, {
+    isCurrent,
+    onUnavailable: () => {                                        // offline: drop the "searching" line, retry quietly
+      if (!isCurrent()) return;
+      lyr = { key: m.key, synced: [], plain: '' };
+      toIsland('lyrics', lyr);
+    }
+  });
   if (token !== lyrToken) return;                                 // song changed meanwhile
   lyr = { key: m.key, synced: r ? r.synced : [], plain: r ? r.plain : '', instrumental: r ? r.instrumental : false };
   toIsland('lyrics', lyr);
