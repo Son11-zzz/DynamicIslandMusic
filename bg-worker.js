@@ -176,13 +176,14 @@
       await stopPromise;
       await chunkChain;
 
+      const cut = !v.ended && v.duration > MAX_DURATION_SEC + 0.5;       // Infinity when the file has no duration
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
       releaseVideo(v); v = null;
 
       if (isCancelled()) throw new Error('CANCELLED');
       if (chunkErr) throw chunkErr;
       api.progress(job.id, 100);
-      api.done(job.id, { ok: true, width: tw, height: th, duration: targetDur });
+      api.done(job.id, { ok: true, width: tw, height: th, duration: targetDur, cut });
     } catch (e) {
       clearTimeout(drawTimer);
       if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch {} }

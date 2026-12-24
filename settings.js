@@ -174,7 +174,7 @@
     optBar.hidden = !heavy.length;
     if (heavy.length) {
       const totalBytes = heavy.reduce((s, x) => s + (x.size || 0), 0);
-      $('bgOptText').textContent = `Có ${heavy.length} video nặng (${fmtMB(totalBytes)}). Nén sang WebM để mượt hơn.`;
+      $('bgOptText').textContent = `Có ${heavy.length} video nặng (${fmtMB(totalBytes)}). Nén sang WebM để mượt hơn (tối đa 30 giây đầu, video gốc được giữ lại).`;
     }
   }
   function setJobBusy(busy) {

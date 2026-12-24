@@ -40,6 +40,12 @@ Click-through: `setIgnoreMouseEvents(true,{forward:true})`, bật/tắt theo hit
 - Hover do `hoverIn/hoverOut` trong `renderer.js` chỉ kích hoạt khi rê chuột vào đảo (không mở rộng khi rê chuột vào nhân vật).
 - Đảo được thiết kế dạng viên thuốc **3D trong suốt (liquid glass)** với viền kính bắt sáng, bóng vòm phản chiếu phía trên (`::before`), ánh khúc xạ phía dưới (`::after`), và 3 chủ đề `dark` / `light` / `accent`.
 
+### Hình nền tự thêm (`bg-worker.*`)
+- File nằm trong `userData/backgrounds`. Video MP4/MOV hoặc WebM > 4 MB được chuyển sang WebM (≤768px, 24fps, không tiếng, **tối đa 30 giây đầu**).
+- "Tối ưu sang WebM" không bao giờ xóa file của người dùng: bản gốc được chuyển vào thư mục con `Video gốc`.
+- `settings.bgConverted` (id → kích thước) đánh dấu video đã chuyển, để bản WebM còn > 4 MB không bị mời nén lại.
+- Gọi `settingsApi` phải truyền mảng `File`, không truyền `FileList` (qua contextBridge sẽ thành rỗng).
+
 ### Nhân vật (`mascot-main.js`)
 Chế độ: `stand | walk | drag | fall | chute | ground | rocket`. Hỗ trợ 4 nhân vật (chọn trong Cài đặt hoặc menu Tray, mặc định `samurai`):
 - **Claude**: pixel art dựng bằng SVG rect từ bản đồ ASCII (16×11), màu tai nghe theo `--accent`, nhảy dù khi rơi, bay tên lửa về đảo.

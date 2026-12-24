@@ -44,7 +44,7 @@ let last = null, cachedArt = '', buf = '';
 
 // ---------- settings ----------
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-const DEFAULTS = { alwaysShow: false, theme: 'dark', scale: 1, mascot: true, mascotType: 'samurai', mascotScale: 1, lyrics: true, display: 'primary', islandPreset: 'top-center', islandPos: undefined, favorites: [], bg: '', bgMode: 'default', bgPos: {} };
+const DEFAULTS = { alwaysShow: false, theme: 'dark', scale: 1, mascot: true, mascotType: 'samurai', mascotScale: 1, lyrics: true, display: 'primary', islandPreset: 'top-center', islandPos: undefined, favorites: [], bg: '', bgMode: 'default', bgPos: {}, bgConverted: {} };
 let settings = { ...DEFAULTS };
 function loadSettings() { try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch {} }
 function saveSettings() {             // atomic: write a temp file then rename, so a crash can't corrupt settings/favourites
@@ -63,6 +63,7 @@ const BG_WEBM_DIRECT_MAX = 4 * 1024 * 1024;
 const BG_MIME = { '.png': 'image/png', '.apng': 'image/apng', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.avif': 'image/avif', '.bmp': 'image/bmp', '.webm': 'video/webm', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.m4v': 'video/mp4' };
 const userBgDir = () => path.join(app.getPath('userData'), 'backgrounds');
 const userThumbDir = () => path.join(userBgDir(), '.thumbs');
+const userOriginalsDir = () => path.join(userBgDir(), 'Video gốc');   // sub-folder: never listed as a background
 const listDirBgs = dir => { try { return fs.readdirSync(dir).filter(f => BG_EXT.test(f)).sort((a, b) => a.localeCompare(b)); } catch { return []; } };
 const listBackgrounds = () => listDirBgs(BG_DIR);
 const listUserBackgrounds = () => listDirBgs(userBgDir());
@@ -104,6 +105,12 @@ function collectVideoThumbState() {
   for (const f of listBackgrounds()) scan(f, path.join(BG_DIR, f));
   return { thumbs, missing };
 }
+// Our own WebM output can still be over the size limit; remember it (id -> size) so it is not offered for conversion again.
+function markConverted(id, size) {
+  if (!settings.bgConverted || typeof settings.bgConverted !== 'object' || Array.isArray(settings.bgConverted)) settings.bgConverted = {};
+  settings.bgConverted[id] = size;
+}
+const isConverted = (id, size) => !!settings.bgConverted && settings.bgConverted[id] === size;
 function listHeavyUserVideos() {
   const out = [];
   const dir = userBgDir();
@@ -112,7 +119,7 @@ function listHeavyUserVideos() {
     if (!BG_VIDEO_EXT.test(f)) continue;
     let stat;
     try { stat = fs.statSync(path.join(dir, f)); } catch { continue; }
-    if (ext !== '.webm' || stat.size > BG_WEBM_DIRECT_MAX) {
+    if (ext !== '.webm' || (stat.size > BG_WEBM_DIRECT_MAX && !isConverted('user:' + f, stat.size))) {
       out.push({ id: 'user:' + f, name: f, size: stat.size });
     }
   }
@@ -290,18 +297,22 @@ function sanitizeBgName(origName, dir, forceExt) {
   while (fs.existsSync(path.join(dir, cand))) cand = `${base} (${i++})${ext}`;
   return cand;
 }
-async function unlinkWithRetry(fp) {
-  let ok = true;
-  for (let i = 0; i < 4; i++) {
-    try { await fs.promises.unlink(fp); ok = true; break; } catch (e) {
-      if (e && e.code === 'ENOENT') { ok = true; break; }
-      ok = false;
-      if (e && (e.code === 'EBUSY' || e.code === 'EPERM') && i < 3) await new Promise(r => setTimeout(r, 120));
-      else break;
+async function retryWhileBusy(op) {      // the island may still be streaming the file
+  for (let i = 0; ; i++) {
+    try { await op(); return true; } catch (e) {
+      if (!(e && (e.code === 'EBUSY' || e.code === 'EPERM')) || i >= 3) return false;
+      await new Promise(r => setTimeout(r, 120));
     }
   }
-  return ok;
 }
+const unlinkWithRetry = fp => retryWhileBusy(() => fs.promises.unlink(fp).catch(e => { if (e.code !== 'ENOENT') throw e; }));
+// The WebM copy is smaller, silent and at most 30 s long, so the user's own file is moved aside, never deleted.
+async function keepOriginal(fp) {
+  const dir = userOriginalsDir();
+  try { await fs.promises.mkdir(dir, { recursive: true }); } catch { return false; }
+  return retryWhileBusy(() => fs.promises.rename(fp, path.join(dir, sanitizeBgName(path.basename(fp), dir))));
+}
+const CUT_NOTE = 'video dài, chỉ lấy 30 giây đầu';
 async function waitThumbQueueIdle() {
   while (activeWorkerJob && thumbQueueRunning) await new Promise(r => setTimeout(r, 80));
 }
@@ -335,15 +346,17 @@ async function importBackgrounds(paths) {
         const tempThumb = path.join(tdir, `tmp_${Date.now()}_${i}.jpg`);
         sendBgProgress({ active: true, label: `Đang chuyển sang WebM: ${name}`, pct: 0, index: i + 1, total });
         try {
-          await runWorkerJob({
+          const info = await runWorkerJob({
             type: 'transcode', srcPath: p, destPath, thumbPath: tempThumb,
             onProgress: pct => sendBgProgress({ active: true, label: `Đang chuyển sang WebM: ${name}`, pct, index: i + 1, total })
           });
           const newStat = fs.statSync(destPath);
           const finalThumb = path.join(tdir, thumbNameFor('user:' + destName, newStat));
           if (fs.existsSync(tempThumb)) { try { fs.renameSync(tempThumb, finalThumb); } catch {} }
+          markConverted('user:' + destName, newStat.size);
           added.push(destName);
           notes.push(`${fmtMB(stat.size)} → ${fmtMB(newStat.size)}`);
+          if (info.cut && !notes.includes(CUT_NOTE)) notes.push(CUT_NOTE);
         } catch (e) {
           try { fs.unlinkSync(tempThumb); } catch {}
           if (e && e.message === 'CANCELLED') {
@@ -382,7 +395,7 @@ async function optimizeHeavyVideos() {
   const dir = userBgDir(), tdir = userThumbDir();
   try { fs.mkdirSync(tdir, { recursive: true }); } catch {}
   const added = [], skipped = [], notes = [];
-  let totalOld = 0, totalNew = 0;
+  let totalOld = 0, totalNew = 0, cut = false, kept = 0;
   try {
     await waitThumbQueueIdle();
     const total = list.length;
@@ -394,7 +407,7 @@ async function optimizeHeavyVideos() {
       const tempThumb = path.join(tdir, `opt_${Date.now()}_${i}.jpg`);
       sendBgProgress({ active: true, label: `Đang tối ưu WebM: ${item.name}`, pct: 0, index: i + 1, total });
       try {
-        await runWorkerJob({
+        const info = await runWorkerJob({
           type: 'transcode', srcPath: oldPath, destPath, thumbPath: tempThumb,
           onProgress: pct => sendBgProgress({ active: true, label: `Đang tối ưu WebM: ${item.name}`, pct, index: i + 1, total })
         });
@@ -402,6 +415,7 @@ async function optimizeHeavyVideos() {
         const newId = 'user:' + destName;
         const finalThumb = path.join(tdir, thumbNameFor(newId, newStat));
         if (fs.existsSync(tempThumb)) { try { fs.renameSync(tempThumb, finalThumb); } catch {} }
+        markConverted(newId, newStat.size);
         if (settings.bgPos && settings.bgPos[item.id]) {
           settings.bgPos[newId] = settings.bgPos[item.id];
           delete settings.bgPos[item.id];
@@ -413,7 +427,8 @@ async function optimizeHeavyVideos() {
         } else {
           saveSettings();
         }
-        await unlinkWithRetry(oldPath);
+        if (await keepOriginal(oldPath)) kept++;
+        if (info.cut) cut = true;
         totalOld += item.size;
         totalNew += newStat.size;
         added.push(destName);
@@ -426,7 +441,11 @@ async function optimizeHeavyVideos() {
         skipped.push({ name: item.name, reason: e && e.message ? e.message : 'Lỗi tối ưu' });
       }
     }
-    if (added.length > 0) notes.push(`${fmtMB(totalOld)} → ${fmtMB(totalNew)}`);
+    if (added.length > 0) {
+      notes.push(`${fmtMB(totalOld)} → ${fmtMB(totalNew)}`);
+      if (cut) notes.push(CUT_NOTE);
+      notes.push(kept === added.length ? 'video gốc được giữ trong thư mục "Video gốc"' : 'có video gốc chưa chuyển được, vẫn nằm trong thư mục hình nền');
+    }
   } finally {
     bgJobRunning = false;
     sendBgProgress({ active: false });
@@ -448,6 +467,7 @@ async function removeUserBackground(id) {
     delete settings.bgPos[id];
     saveSettings();
   }
+  if (settings.bgConverted && id in settings.bgConverted) { delete settings.bgConverted[id]; saveSettings(); }
   const fp = path.join(userBgDir(), name);
   const ok = await unlinkWithRetry(fp);
   pushSettingsWin();
