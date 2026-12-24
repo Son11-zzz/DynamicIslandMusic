@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('musicApi', {
   onMedia: cb => ipcRenderer.on('media', (_e, m) => cb(m)),
   onSettings: cb => ipcRenderer.on('settings', (_e, s) => cb(s)),
+  onBgPos: cb => ipcRenderer.on('bg-pos', (_e, p) => cb(p)),
   onLyrics: cb => ipcRenderer.on('lyrics', (_e, l) => cb(l)),
   control: cmd => ipcRenderer.send('control', cmd),
   like: () => ipcRenderer.send('like'),

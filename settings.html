@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: xsbg:; media-src 'self' xsbg:; style-src 'self'">
 <title>Cài đặt Xs</title>
 <link rel="stylesheet" href="settings.css">
 </head>
@@ -16,7 +16,52 @@
       <button data-v="dark">Tối</button><button data-v="light">Sáng</button><button data-v="accent">Theo màu ảnh bìa</button>
     </div>
   </div>
-  <div class="row"><label for="bg">Hình nền viên thuốc</label><select id="bg"></select></div>
+  <div class="row bg-head">
+    <label>Hình nền viên thuốc</label>
+    <div class="bg-actions">
+      <button type="button" id="bgAdd" class="btn">+ Thêm ảnh / video</button>
+      <button type="button" id="bgOpenDir" class="btn" title="Mở thư mục hình nền đã thêm">Thư mục</button>
+    </div>
+  </div>
+  <div id="bgDrop" class="bg-drop">
+    <div id="bgGrid" class="bg-grid"></div>
+    <div id="bgProgress" class="bg-progress" hidden>
+      <div class="bg-prog-head"><span id="bgProgLabel">Đang chuyển sang WebM…</span><b id="bgProgPct">0%</b><button type="button" id="bgCancel" class="btn">Hủy</button></div>
+      <div class="bg-prog-bar"><div id="bgProgFill" class="bg-prog-fill"></div></div>
+    </div>
+    <div id="bgOptBar" class="bg-opt" hidden>
+      <span id="bgOptText"></span>
+      <button type="button" id="bgOptBtn" class="btn">Tối ưu sang WebM</button>
+    </div>
+    <p id="bgMsg" class="hint bg-msg" hidden></p>
+    <p class="hint">Video nặng / MP4 / MOV sẽ tự động chuyển sang WebM nhẹ (≤768px, 24fps). Hỗ trợ ảnh tĩnh (PNG, JPG, WebP, SVG, AVIF) và ảnh động (GIF, WebP động, APNG).</p>
+  </div>
+  <div id="bgPosBox" class="bg-pos" hidden>
+    <div class="row bg-pos-head">
+      <label>Vị trí ảnh / video <span class="hint">(kéo trên khung)</span></label>
+      <div class="bg-pos-tools">
+        <div class="seg" id="bgPrevShape">
+          <button type="button" data-v="expanded" class="on">Mở rộng</button><button type="button" data-v="compact">Thu gọn</button>
+        </div>
+        <button type="button" id="bgPosReset" class="btn">Giữa</button>
+      </div>
+    </div>
+    <div class="bg-preview-wrap">
+      <div id="bgPreview" class="bg-preview" title="Kéo để chỉnh vị trí ảnh / video">
+        <div id="bgPrevPh" class="bg-placeholder" hidden>Đang tạo ảnh xem trước…</div>
+        <img id="bgPrevImg" alt="" draggable="false" hidden>
+      </div>
+    </div>
+    <div class="bg-sliders">
+      <label><span>Ngang</span><input type="range" id="bgPosX" min="0" max="100" step="1"><b id="bgPosXVal">50%</b></label>
+      <label><span>Dọc</span><input type="range" id="bgPosY" min="0" max="100" step="1"><b id="bgPosYVal">50%</b></label>
+    </div>
+  </div>
+  <div class="row"><label>Lớp phủ nền</label>
+    <div class="seg" id="bgMode">
+      <button data-v="default">Mặc định</button><button data-v="original">Màu gốc</button><button data-v="song">Màu bài hát</button>
+    </div>
+  </div>
   <div class="row"><label for="scale">Kích thước <b id="scaleVal"></b></label>
     <input type="range" id="scale" min="0.7" max="1.5" step="0.05">
   </div>

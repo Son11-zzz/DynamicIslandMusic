@@ -1,7 +1,9 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, globalShortcut, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, globalShortcut, shell, dialog, protocol } = require('electron');
 const { spawn } = require('child_process');
+const { Readable } = require('stream');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 // ---- memory / CPU savers (must run before app is ready) ----
 if (!process.env.ISLAND_GPU) app.disableHardwareAcceleration();               // no GPU process; plain 2D UI doesn't need it
@@ -18,6 +20,10 @@ app.commandLine.appendSwitch('renderer-process-limit', '1');
 app.setAppUserModelId('com.son11zzz.xs');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }   // second launch: hand over to the running instance and stop here
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'xsbg', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
+]);
 
 // asar-safe path for files that must exist on disk (media.exe is unpacked by electron-builder)
 const unpacked = p => path.join(__dirname.replace('app.asar', 'app.asar.unpacked'), p);
@@ -38,7 +44,7 @@ let last = null, cachedArt = '', buf = '';
 
 // ---------- settings ----------
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-const DEFAULTS = { alwaysShow: false, theme: 'dark', scale: 1, mascot: true, mascotType: 'samurai', mascotScale: 1, lyrics: true, display: 'primary', islandPreset: 'top-center', islandPos: undefined, favorites: [], bg: '' };
+const DEFAULTS = { alwaysShow: false, theme: 'dark', scale: 1, mascot: true, mascotType: 'samurai', mascotScale: 1, lyrics: true, display: 'primary', islandPreset: 'top-center', islandPos: undefined, favorites: [], bg: '', bgMode: 'default', bgPos: {} };
 let settings = { ...DEFAULTS };
 function loadSettings() { try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch {} }
 function saveSettings() {             // atomic: write a temp file then rename, so a crash can't corrupt settings/favourites
@@ -48,9 +54,491 @@ function saveSettings() {             // atomic: write a temp file then rename, 
 const S = () => Math.min(1.5, Math.max(0.7, +settings.scale || 1));
 const W = () => Math.round(G.W * S()), H = () => Math.round(G.H * S());
 const BG_DIR = path.join(__dirname, 'assets', 'backgrounds');
-const listBackgrounds = () => { try { return fs.readdirSync(BG_DIR).filter(f => /\.(svg|png|jpe?g|webp|gif|webm|mp4)$/i.test(f)).sort((a, b) => a.localeCompare(b)); } catch { return []; } };
-const bgValue = () => (settings.bg && listBackgrounds().includes(settings.bg)) ? settings.bg : '';
-const publicSettings = () => ({ bg: bgValue(), alwaysShow: settings.alwaysShow, theme: settings.theme, scale: S(), lyrics: settings.lyrics, anchorX: anchor.x, anchorY: anchor.y });
+const BG_EXT = /\.(svg|png|apng|jpe?g|webp|gif|avif|bmp|webm|mp4)$/i;
+const BG_IMPORT_EXT = /\.(svg|png|apng|jpe?g|webp|gif|avif|bmp|webm|mp4|mov|m4v)$/i;
+const BG_VIDEO_EXT = /\.(webm|mp4|mov|m4v)$/i;
+const BG_MAX_IMG_BYTES = 50 * 1024 * 1024;
+const BG_MAX_VID_BYTES = 200 * 1024 * 1024;
+const BG_WEBM_DIRECT_MAX = 4 * 1024 * 1024;
+const BG_MIME = { '.png': 'image/png', '.apng': 'image/apng', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.avif': 'image/avif', '.bmp': 'image/bmp', '.webm': 'video/webm', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.m4v': 'video/mp4' };
+const userBgDir = () => path.join(app.getPath('userData'), 'backgrounds');
+const userThumbDir = () => path.join(userBgDir(), '.thumbs');
+const listDirBgs = dir => { try { return fs.readdirSync(dir).filter(f => BG_EXT.test(f)).sort((a, b) => a.localeCompare(b)); } catch { return []; } };
+const listBackgrounds = () => listDirBgs(BG_DIR);
+const listUserBackgrounds = () => listDirBgs(userBgDir());
+const bgFilePath = id => (!id || typeof id !== 'string') ? '' : (id.startsWith('user:') ? path.join(userBgDir(), id.slice(5)) : path.join(BG_DIR, id));
+const isValidBg = id => {
+  if (!id || typeof id !== 'string') return false;
+  if (id.startsWith('user:')) return listUserBackgrounds().includes(id.slice(5));
+  return listBackgrounds().includes(id);
+};
+const bgValue = () => isValidBg(settings.bg) ? settings.bg : '';
+let bgJobRunning = false, lastFocusBgSig = '';
+let workerWin = null, workerIdleTimer = null, workerSeq = 0, activeWorkerJob = null;
+const workerSrcMap = new Map();
+const thumbQueue = [];
+let thumbQueueRunning = false;
+
+const fmtMB = b => (b / 1048576).toFixed(b >= 10485760 ? 1 : 2) + ' MB';
+function sendBgProgress(p) {
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('bg-progress', p);
+}
+function thumbNameFor(id, stat) {
+  const hash = crypto.createHash('sha1').update(`${id}:${stat.size}:${Math.floor(stat.mtimeMs)}`).digest('hex').slice(0, 16);
+  return hash + '.jpg';
+}
+function collectVideoThumbState() {
+  const tdir = userThumbDir();
+  const thumbs = {}, missing = [];
+  const scan = (id, fp) => {
+    if (!BG_VIDEO_EXT.test(id)) return;
+    let stat;
+    try { stat = fs.statSync(fp); } catch { return; }
+    if (!stat.isFile() || stat.size <= 0) return;
+    const tn = thumbNameFor(id, stat);
+    const tp = path.join(tdir, tn);
+    if (fs.existsSync(tp)) thumbs[id] = 'xsbg://thumb/' + tn;
+    else missing.push({ id, fp, thumbPath: tp });
+  };
+  for (const f of listUserBackgrounds()) scan('user:' + f, path.join(userBgDir(), f));
+  for (const f of listBackgrounds()) scan(f, path.join(BG_DIR, f));
+  return { thumbs, missing };
+}
+function listHeavyUserVideos() {
+  const out = [];
+  const dir = userBgDir();
+  for (const f of listUserBackgrounds()) {
+    const ext = path.extname(f).toLowerCase();
+    if (!BG_VIDEO_EXT.test(f)) continue;
+    let stat;
+    try { stat = fs.statSync(path.join(dir, f)); } catch { continue; }
+    if (ext !== '.webm' || stat.size > BG_WEBM_DIRECT_MAX) {
+      out.push({ id: 'user:' + f, name: f, size: stat.size });
+    }
+  }
+  return out;
+}
+function clearWorkerIdle() { if (workerIdleTimer) { clearTimeout(workerIdleTimer); workerIdleTimer = null; } }
+function scheduleWorkerClose() {
+  clearWorkerIdle();
+  workerIdleTimer = setTimeout(() => {
+    if (!activeWorkerJob && !thumbQueueRunning && workerWin && !workerWin.isDestroyed()) {
+      workerWin.destroy(); workerWin = null;
+    }
+  }, 5000);
+}
+function ensureWorker() {
+  clearWorkerIdle();
+  if (workerWin && !workerWin.isDestroyed()) {
+    if (workerWin.webContents.isLoading()) {
+      return new Promise(resolve => workerWin.webContents.once('did-finish-load', () => resolve(workerWin)));
+    }
+    return Promise.resolve(workerWin);
+  }
+  return new Promise((resolve, reject) => {
+    workerWin = new BrowserWindow({
+      show: false, width: 800, height: 600, skipTaskbar: true, focusable: false,
+      webPreferences: { preload: path.join(__dirname, 'bg-worker-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false, devTools: false }
+    });
+    workerWin.webContents.once('did-finish-load', () => resolve(workerWin));
+    workerWin.webContents.once('did-fail-load', (_e, _c, desc) => reject(new Error(desc || 'Worker load failed')));
+    workerWin.on('closed', () => { workerWin = null; });
+    workerWin.loadURL('xsbg://app/bg-worker.html');
+  });
+}
+function cleanupActiveJob(job, deleteTmp) {
+  if (!job) return;
+  if (job.srcToken) workerSrcMap.delete(job.srcToken);
+  if (job.writeStream) { try { job.writeStream.destroy(); } catch {} job.writeStream = null; }
+  if (deleteTmp && job.tmpPath) { try { fs.unlinkSync(job.tmpPath); } catch {} }
+}
+function runWorkerJob({ type, srcPath, destPath, thumbPath, onProgress }) {
+  return new Promise(async (resolve, reject) => {
+    const id = ++workerSeq;
+    const srcToken = crypto.randomBytes(8).toString('hex');
+    workerSrcMap.set(srcToken, srcPath);
+    const job = {
+      id, type, srcToken, destPath, thumbPath,
+      tmpPath: destPath ? destPath + '.tmp' : '',
+      writeStream: null, onProgress, cancelled: false,
+      resolve, reject
+    };
+    if (destPath) {
+      try {
+        fs.mkdirSync(path.dirname(destPath), { recursive: true });
+        job.writeStream = fs.createWriteStream(job.tmpPath);
+      } catch (e) {
+        cleanupActiveJob(job, true);
+        return reject(e);
+      }
+    }
+    activeWorkerJob = job;
+    try {
+      const w = await ensureWorker();
+      if (job.cancelled) {
+        cleanupActiveJob(job, true);
+        if (activeWorkerJob === job) activeWorkerJob = null;
+        scheduleWorkerClose();
+        return reject(new Error('CANCELLED'));
+      }
+      w.webContents.send('worker-job', { id, type, srcUrl: 'xsbg://app/src/' + srcToken });
+    } catch (e) {
+      cleanupActiveJob(job, true);
+      if (activeWorkerJob === job) activeWorkerJob = null;
+      scheduleWorkerClose();
+      reject(e);
+    }
+  });
+}
+function cancelWorkerJob() {
+  if (!activeWorkerJob) return;
+  activeWorkerJob.cancelled = true;
+  if (workerWin && !workerWin.isDestroyed()) workerWin.webContents.send('worker-cancel', activeWorkerJob.id);
+}
+ipcMain.handle('worker-chunk', async (_e, jobId, u8) => {
+  const job = activeWorkerJob;
+  if (!job || job.id !== jobId || job.cancelled || !job.writeStream) return false;
+  try {
+    const buf = Buffer.from(u8);
+    if (!buf.length) return true;
+    await new Promise((res, rej) => job.writeStream.write(buf, err => err ? rej(err) : res()));
+    return true;
+  } catch { return false; }
+});
+ipcMain.handle('worker-thumb', async (_e, jobId, u8) => {
+  const job = activeWorkerJob;
+  if (!job || job.id !== jobId || job.cancelled || !job.thumbPath) return false;
+  try {
+    const buf = Buffer.from(u8);
+    if (!buf.length) return false;
+    await fs.promises.mkdir(path.dirname(job.thumbPath), { recursive: true });
+    await fs.promises.writeFile(job.thumbPath, buf);
+    return true;
+  } catch { return false; }
+});
+ipcMain.on('worker-progress', (_e, jobId, pct) => {
+  const job = activeWorkerJob;
+  if (job && job.id === jobId && typeof job.onProgress === 'function') job.onProgress(pct);
+});
+ipcMain.on('worker-done', async (_e, jobId, info) => {
+  const job = activeWorkerJob;
+  if (!job || job.id !== jobId) return;
+  activeWorkerJob = null;
+  if (job.srcToken) workerSrcMap.delete(job.srcToken);
+  if (job.cancelled) {
+    cleanupActiveJob(job, true);
+    scheduleWorkerClose();
+    job.reject(new Error('CANCELLED'));
+    return;
+  }
+  try {
+    if (job.writeStream) {
+      const ws = job.writeStream; job.writeStream = null;
+      await new Promise((res, rej) => ws.end(err => err ? rej(err) : res()));
+      if (job.destPath && job.tmpPath) {
+        const st = await fs.promises.stat(job.tmpPath);
+        if (!st.size) throw new Error('File WebM xuất ra bị trống');
+        await fs.promises.rename(job.tmpPath, job.destPath);
+      }
+    }
+    scheduleWorkerClose();
+    job.resolve(info || { ok: true });
+  } catch (e) {
+    cleanupActiveJob(job, true);
+    scheduleWorkerClose();
+    job.reject(e);
+  }
+});
+ipcMain.on('worker-fail', (_e, jobId, err) => {
+  const job = activeWorkerJob;
+  if (!job || job.id !== jobId) return;
+  activeWorkerJob = null;
+  cleanupActiveJob(job, true);
+  scheduleWorkerClose();
+  job.reject(new Error(err || 'Lỗi xử lý video'));
+});
+function queueMissingThumbs(missing) {
+  if (!missing || !missing.length) return;
+  const seen = new Set(thumbQueue.map(x => x.thumbPath));
+  for (const m of missing) {
+    if (!seen.has(m.thumbPath)) { thumbQueue.push(m); seen.add(m.thumbPath); }
+  }
+  drainThumbQueue();
+}
+async function drainThumbQueue() {
+  if (thumbQueueRunning || bgJobRunning || activeWorkerJob) return;
+  thumbQueueRunning = true;
+  let generated = false;
+  while (thumbQueue.length > 0 && !bgJobRunning && !quitting) {
+    const item = thumbQueue.shift();
+    if (!item || fs.existsSync(item.thumbPath)) continue;
+    try {
+      await runWorkerJob({ type: 'thumb', srcPath: item.fp, thumbPath: item.thumbPath });
+      if (fs.existsSync(item.thumbPath)) generated = true;
+    } catch {}
+  }
+  thumbQueueRunning = false;
+  if (generated && !quitting) pushSettingsWin();
+  scheduleWorkerClose();
+}
+function sanitizeBgName(origName, dir, forceExt) {
+  const n = path.basename(String(origName || ''));
+  const rawExt = path.extname(n);
+  const ext = forceExt || rawExt.toLowerCase();
+  const base = path.basename(n, rawExt).replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/^[.\s]+|[.\s]+$/g, '') || 'background';
+  let cand = base + ext, i = 2;
+  while (fs.existsSync(path.join(dir, cand))) cand = `${base} (${i++})${ext}`;
+  return cand;
+}
+async function unlinkWithRetry(fp) {
+  let ok = true;
+  for (let i = 0; i < 4; i++) {
+    try { await fs.promises.unlink(fp); ok = true; break; } catch (e) {
+      if (e && e.code === 'ENOENT') { ok = true; break; }
+      ok = false;
+      if (e && (e.code === 'EBUSY' || e.code === 'EPERM') && i < 3) await new Promise(r => setTimeout(r, 120));
+      else break;
+    }
+  }
+  return ok;
+}
+async function waitThumbQueueIdle() {
+  while (activeWorkerJob && thumbQueueRunning) await new Promise(r => setTimeout(r, 80));
+}
+async function importBackgrounds(paths) {
+  const added = [], skipped = [], notes = [];
+  if (!Array.isArray(paths) || !paths.length) return { added, skipped, notes };
+  if (bgJobRunning) return { added, skipped: [{ name: 'Tác vụ khác', reason: 'Đang nén video, vui lòng đợi xong' }], notes };
+  bgJobRunning = true;
+  const dir = userBgDir(), tdir = userThumbDir();
+  try { fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(tdir, { recursive: true }); } catch {}
+  try {
+    await waitThumbQueueIdle();
+    const total = paths.length;
+    for (let i = 0; i < total; i++) {
+      const p = paths[i];
+      if (typeof p !== 'string' || !p) continue;
+      const name = path.basename(p);
+      if (!BG_IMPORT_EXT.test(name)) { skipped.push({ name, reason: 'Định dạng không hỗ trợ' }); continue; }
+      let stat;
+      try { stat = fs.statSync(p); } catch { skipped.push({ name, reason: 'Không đọc được file' }); continue; }
+      const isVid = BG_VIDEO_EXT.test(name);
+      if (!stat.isFile() || stat.size <= 0) { skipped.push({ name, reason: 'File trống hoặc không hợp lệ' }); continue; }
+      if (!isVid && stat.size > BG_MAX_IMG_BYTES) { skipped.push({ name, reason: 'Vượt quá 50 MB' }); continue; }
+      if (isVid && stat.size > BG_MAX_VID_BYTES) { skipped.push({ name, reason: 'Vượt quá 200 MB' }); continue; }
+
+      const ext = path.extname(name).toLowerCase();
+      const shouldTranscode = isVid && (ext !== '.webm' || stat.size > BG_WEBM_DIRECT_MAX);
+      if (shouldTranscode) {
+        const destName = sanitizeBgName(name, dir, '.webm');
+        const destPath = path.join(dir, destName);
+        const tempThumb = path.join(tdir, `tmp_${Date.now()}_${i}.jpg`);
+        sendBgProgress({ active: true, label: `Đang chuyển sang WebM: ${name}`, pct: 0, index: i + 1, total });
+        try {
+          await runWorkerJob({
+            type: 'transcode', srcPath: p, destPath, thumbPath: tempThumb,
+            onProgress: pct => sendBgProgress({ active: true, label: `Đang chuyển sang WebM: ${name}`, pct, index: i + 1, total })
+          });
+          const newStat = fs.statSync(destPath);
+          const finalThumb = path.join(tdir, thumbNameFor('user:' + destName, newStat));
+          if (fs.existsSync(tempThumb)) { try { fs.renameSync(tempThumb, finalThumb); } catch {} }
+          added.push(destName);
+          notes.push(`${fmtMB(stat.size)} → ${fmtMB(newStat.size)}`);
+        } catch (e) {
+          try { fs.unlinkSync(tempThumb); } catch {}
+          if (e && e.message === 'CANCELLED') {
+            skipped.push({ name, reason: 'Đã hủy' });
+            break;
+          }
+          skipped.push({ name, reason: e && e.message ? e.message : 'Lỗi chuyển đổi WebM' });
+        }
+      } else {
+        try {
+          const destName = sanitizeBgName(name, dir);
+          const destPath = path.join(dir, destName);
+          fs.copyFileSync(p, destPath);
+          added.push(destName);
+        } catch { skipped.push({ name, reason: 'Không thể sao chép file' }); }
+      }
+    }
+  } finally {
+    bgJobRunning = false;
+    sendBgProgress({ active: false });
+    if (added.length > 0) {
+      settings.bg = 'user:' + added[0];
+      saveSettings();
+      toIsland('settings', publicSettings());
+    }
+    pushSettingsWin();
+    drainThumbQueue();
+  }
+  return { added, skipped, notes };
+}
+async function optimizeHeavyVideos() {
+  if (bgJobRunning) return { added: [], skipped: [{ name: 'Tác vụ khác', reason: 'Đang nén video, vui lòng đợi xong' }], notes: [] };
+  const list = listHeavyUserVideos();
+  if (!list.length) return { added: [], skipped: [], notes: [] };
+  bgJobRunning = true;
+  const dir = userBgDir(), tdir = userThumbDir();
+  try { fs.mkdirSync(tdir, { recursive: true }); } catch {}
+  const added = [], skipped = [], notes = [];
+  let totalOld = 0, totalNew = 0;
+  try {
+    await waitThumbQueueIdle();
+    const total = list.length;
+    for (let i = 0; i < total; i++) {
+      const item = list[i];
+      const oldPath = path.join(dir, item.name);
+      const destName = sanitizeBgName(item.name, dir, '.webm');
+      const destPath = path.join(dir, destName);
+      const tempThumb = path.join(tdir, `opt_${Date.now()}_${i}.jpg`);
+      sendBgProgress({ active: true, label: `Đang tối ưu WebM: ${item.name}`, pct: 0, index: i + 1, total });
+      try {
+        await runWorkerJob({
+          type: 'transcode', srcPath: oldPath, destPath, thumbPath: tempThumb,
+          onProgress: pct => sendBgProgress({ active: true, label: `Đang tối ưu WebM: ${item.name}`, pct, index: i + 1, total })
+        });
+        const newStat = fs.statSync(destPath);
+        const newId = 'user:' + destName;
+        const finalThumb = path.join(tdir, thumbNameFor(newId, newStat));
+        if (fs.existsSync(tempThumb)) { try { fs.renameSync(tempThumb, finalThumb); } catch {} }
+        if (settings.bgPos && settings.bgPos[item.id]) {
+          settings.bgPos[newId] = settings.bgPos[item.id];
+          delete settings.bgPos[item.id];
+        }
+        if (settings.bg === item.id) {
+          settings.bg = newId;
+          saveSettings();
+          toIsland('settings', publicSettings());
+        } else {
+          saveSettings();
+        }
+        await unlinkWithRetry(oldPath);
+        totalOld += item.size;
+        totalNew += newStat.size;
+        added.push(destName);
+      } catch (e) {
+        try { fs.unlinkSync(tempThumb); } catch {}
+        if (e && e.message === 'CANCELLED') {
+          skipped.push({ name: item.name, reason: 'Đã hủy' });
+          break;
+        }
+        skipped.push({ name: item.name, reason: e && e.message ? e.message : 'Lỗi tối ưu' });
+      }
+    }
+    if (added.length > 0) notes.push(`${fmtMB(totalOld)} → ${fmtMB(totalNew)}`);
+  } finally {
+    bgJobRunning = false;
+    sendBgProgress({ active: false });
+    pushSettingsWin();
+    drainThumbQueue();
+  }
+  return { added, skipped, notes };
+}
+async function removeUserBackground(id) {
+  if (typeof id !== 'string' || !id.startsWith('user:')) return { ok: false };
+  const name = id.slice(5);
+  if (!name || name !== path.basename(name) || !BG_EXT.test(name)) return { ok: false };
+  if (settings.bg === id) {
+    settings.bg = '';
+    saveSettings();
+    toIsland('settings', publicSettings());
+  }
+  if (settings.bgPos && typeof settings.bgPos === 'object' && id in settings.bgPos) {
+    delete settings.bgPos[id];
+    saveSettings();
+  }
+  const fp = path.join(userBgDir(), name);
+  const ok = await unlinkWithRetry(fp);
+  pushSettingsWin();
+  return { ok };
+}
+async function serveFileResponse(req, fp, mime, isVideo) {
+  let stat;
+  try { stat = await fs.promises.stat(fp); } catch { return new Response('Not found', { status: 404 }); }
+  if (!stat.isFile() || stat.size <= 0) return new Response('Not found', { status: 404 });
+  const baseHeaders = { 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' };
+  const range = req.headers.get('range');
+  if (range) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    if (!m || (!m[1] && !m[2])) return new Response('Range Not Satisfiable', { status: 416, headers: { 'Content-Range': `bytes */${stat.size}` } });
+    let start, end;
+    if (!m[1]) {
+      const len = Math.min(stat.size, parseInt(m[2], 10));
+      start = stat.size - len; end = stat.size - 1;
+    } else {
+      start = parseInt(m[1], 10);
+      end = m[2] ? Math.min(stat.size - 1, parseInt(m[2], 10)) : stat.size - 1;
+    }
+    if (isNaN(start) || isNaN(end) || start > end || start >= stat.size) {
+      return new Response('Range Not Satisfiable', { status: 416, headers: { 'Content-Range': `bytes */${stat.size}` } });
+    }
+    const stream = Readable.toWeb(fs.createReadStream(fp, { start, end }));
+    return new Response(stream, { status: 206, headers: { ...baseHeaders, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Content-Length': String(end - start + 1) } });
+  }
+  if (!isVideo && stat.size <= 10 * 1024 * 1024) {
+    const buf = await fs.promises.readFile(fp);
+    return new Response(buf, { status: 200, headers: { ...baseHeaders, 'Content-Length': String(stat.size) } });
+  }
+  return new Response(Readable.toWeb(fs.createReadStream(fp)), { status: 200, headers: { ...baseHeaders, 'Content-Length': String(stat.size) } });
+}
+function registerBgProtocol() {
+  protocol.handle('xsbg', async req => {
+    try {
+      const u = new URL(req.url);
+      const raw = decodeURIComponent(u.pathname.replace(/^\/+/, ''));
+      if (u.hostname === 'app') {
+        if (raw === 'bg-worker.html') {
+          const buf = await fs.promises.readFile(path.join(__dirname, 'bg-worker.html'));
+          return new Response(buf, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': String(buf.length), 'Cache-Control': 'no-cache' } });
+        }
+        if (raw === 'bg-worker.js') {
+          const buf = await fs.promises.readFile(path.join(__dirname, 'bg-worker.js'));
+          return new Response(buf, { status: 200, headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Content-Length': String(buf.length), 'Cache-Control': 'no-cache' } });
+        }
+        if (raw.startsWith('src/')) {
+          const fp = workerSrcMap.get(raw.slice(4));
+          if (!fp) return new Response('Not found', { status: 404 });
+          const ext = path.extname(fp).toLowerCase();
+          const mime = BG_MIME[ext] || 'application/octet-stream';
+          return serveFileResponse(req, fp, mime, BG_VIDEO_EXT.test(fp));
+        }
+        return new Response('Not found', { status: 404 });
+      }
+      if (u.hostname === 'thumb') {
+        const name = path.basename(raw);
+        if (!name || name !== raw || !/^[a-f0-9]{16}\.jpg$/i.test(name)) return new Response('Forbidden', { status: 403 });
+        const fp = path.join(userThumbDir(), name);
+        try {
+          const buf = await fs.promises.readFile(fp);
+          return new Response(buf, { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(buf.length), 'Cache-Control': 'public, max-age=31536000, immutable', 'Access-Control-Allow-Origin': '*' } });
+        } catch { return new Response('Not found', { status: 404 }); }
+      }
+      if (u.hostname === 'src') {
+        const fp = workerSrcMap.get(raw);
+        if (!fp) return new Response('Not found', { status: 404 });
+        const ext = path.extname(fp).toLowerCase();
+        const mime = BG_MIME[ext] || 'application/octet-stream';
+        return serveFileResponse(req, fp, mime, BG_VIDEO_EXT.test(fp));
+      }
+      if (u.hostname !== 'user') return new Response('Not found', { status: 404 });
+      const name = path.basename(raw);
+      if (!name || name !== raw || !BG_EXT.test(name)) return new Response('Forbidden', { status: 403 });
+      const fp = path.join(userBgDir(), name);
+      const ext = path.extname(name).toLowerCase();
+      const mime = BG_MIME[ext] || 'application/octet-stream';
+      return serveFileResponse(req, fp, mime, ext === '.webm' || ext === '.mp4');
+    } catch { return new Response('Bad request', { status: 400 }); }
+  });
+}
+const BG_MODES = ['default', 'original', 'song'];
+const bgModeValue = () => BG_MODES.includes(settings.bgMode) ? settings.bgMode : (settings.bgOriginal ? 'original' : 'default');
+const clampPct = v => Math.min(100, Math.max(0, Math.round(Number.isFinite(+v) ? +v : 50)));
+function bgPosFor(id = bgValue()) {
+  const p = id && settings.bgPos && typeof settings.bgPos === 'object' ? settings.bgPos[id] : null;
+  return p ? { x: clampPct(p.x), y: clampPct(p.y) } : { x: 50, y: 50 };
+}
+const publicSettings = () => ({ bg: bgValue(), bgMode: bgModeValue(), bgPos: bgPosFor(), alwaysShow: settings.alwaysShow, theme: settings.theme, scale: S(), lyrics: settings.lyrics, anchorX: anchor.x, anchorY: anchor.y });
 
 // ---------- displays ----------
 const displayById = id => screen.getAllDisplays().find(d => String(d.id) === String(id));
@@ -296,10 +784,17 @@ ipcMain.on('open-settings', () => openSettings());
 
 // ---------- settings window ----------
 function settingsPayload() {
+  const { thumbs, missing } = collectVideoThumbState();
+  if (missing.length) setTimeout(() => queueMissingThumbs(missing), 150);
+  const userBgs = listUserBackgrounds();
+  lastFocusBgSig = userBgs.join('|');
   return {
     ...settings,
     scale: S(),
-    bg: bgValue(), backgrounds: listBackgrounds(),
+    bg: bgValue(), bgMode: bgModeValue(), bgPos: bgPosFor(),
+    bgPosMap: (settings.bgPos && typeof settings.bgPos === 'object' && !Array.isArray(settings.bgPos)) ? settings.bgPos : {},
+    backgrounds: listBackgrounds(), userBackgrounds: userBgs,
+    bgThumbs: thumbs, heavyVideos: listHeavyUserVideos(),
     autostart: app.getLoginItemSettings().openAtLogin,
     displays: screen.getAllDisplays().map((d, i) => ({ id: d.id === screen.getPrimaryDisplay().id ? 'primary' : d.id, label: displayLabel(d, i) })),
     version: app.getVersion()
@@ -316,13 +811,53 @@ function openSettings() {
   settingsWin.setMenu(null);
   settingsWin.loadFile('settings.html');
   settingsWin.once('ready-to-show', () => settingsWin.show());
+  settingsWin.on('focus', () => {
+    const sig = listUserBackgrounds().join('|');
+    if (sig !== lastFocusBgSig) pushSettingsWin();
+  });
   settingsWin.on('closed', () => { settingsWin = null; });
 }
 ipcMain.handle('settings-get', () => settingsPayload());
+ipcMain.handle('bg-pick', async () => {
+  const r = await dialog.showOpenDialog(settingsWin || undefined, {
+    title: 'Chọn ảnh tĩnh, ảnh động hoặc video nền',
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      { name: 'Ảnh & Video nền', extensions: ['png', 'apng', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'avif', 'bmp', 'webm', 'mp4', 'mov', 'm4v'] },
+      { name: 'Ảnh động & Video', extensions: ['gif', 'webp', 'apng', 'webm', 'mp4', 'mov', 'm4v'] },
+      { name: 'Ảnh tĩnh', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg', 'avif', 'bmp'] }
+    ]
+  });
+  return r.canceled ? { added: [], skipped: [], notes: [] } : importBackgrounds(r.filePaths);
+});
+ipcMain.handle('bg-add-files', (_e, paths) => importBackgrounds(Array.isArray(paths) ? paths : []));
+ipcMain.handle('bg-remove', (_e, id) => removeUserBackground(id));
+ipcMain.handle('bg-optimize-all', () => optimizeHeavyVideos());
+ipcMain.on('bg-cancel-job', cancelWorkerJob);
+ipcMain.on('bg-open-dir', () => { const d = userBgDir(); try { fs.mkdirSync(d, { recursive: true }); } catch {} shell.openPath(d); });
 ipcMain.on('settings-set', (_e, key, value) => {
   switch (key) {
     case 'theme': if (['dark', 'light', 'accent'].includes(value)) settings.theme = value; break;
-    case 'bg': if (value === '' || listBackgrounds().includes(value)) settings.bg = value; break;
+    case 'bg': if (value === '' || isValidBg(value)) settings.bg = value; break;
+    case 'bgMode': if (BG_MODES.includes(value)) { settings.bgMode = value; delete settings.bgOriginal; } break;
+    case 'bgPosLive': {
+      const cur = settings.bg;
+      if (!cur || !value || typeof value !== 'object') return;
+      if (!settings.bgPos || typeof settings.bgPos !== 'object' || Array.isArray(settings.bgPos)) settings.bgPos = {};
+      const pos = { x: clampPct(value.x), y: clampPct(value.y) };
+      settings.bgPos[cur] = pos;
+      toIsland('bg-pos', pos);
+      return;
+    }
+    case 'bgPos': {
+      const cur = bgValue();
+      if (!cur || !value || typeof value !== 'object') return;
+      if (!settings.bgPos || typeof settings.bgPos !== 'object' || Array.isArray(settings.bgPos)) settings.bgPos = {};
+      const x = clampPct(value.x), y = clampPct(value.y);
+      if (x === 50 && y === 50) delete settings.bgPos[cur];
+      else settings.bgPos[cur] = { x, y };
+      break;
+    }
     case 'scale': settings.scale = Math.min(1.5, Math.max(0.7, +value || 1)); applyScale(); break;
     case 'mascot': settings.mascot = !!value; if (mascot) mascot.setEnabled(settings.mascot); break;
     case 'mascotType': if (['claude', 'samurai', 'cat', 'itachi'].includes(value)) { settings.mascotType = value; if (mascot) mascot.refresh(); } break;
@@ -399,9 +934,11 @@ function buildTray() {
 app.on('second-instance', openSettings);
 
 app.whenReady().then(() => {
+  registerBgProtocol();
   loadSettings();
   if (!['claude', 'samurai', 'cat', 'itachi'].includes(settings.mascotType)) settings.mascotType = 'samurai';
   if (!Array.isArray(settings.favorites)) settings.favorites = [];
+  if (!settings.bgPos || typeof settings.bgPos !== 'object' || Array.isArray(settings.bgPos)) settings.bgPos = {};
   createWindow();
   mascot = createMascot({ island, toIsland, islandRect, display: currentDisplay, char: () => settings.mascotType || 'samurai', scale: () => Math.min(1.5, Math.max(0.5, +settings.mascotScale || 1)) });
   mascot.create();
@@ -422,5 +959,5 @@ app.whenReady().then(() => {
   globalShortcut.register('Control+Alt+Left', () => send('prev'));
   globalShortcut.register('Control+Alt+L', toggleFav);
 });
-app.on('before-quit', () => { quitting = true; globalShortcut.unregisterAll(); if (helper) helper.kill(); });
+app.on('before-quit', () => { quitting = true; cancelWorkerJob(); clearWorkerIdle(); if (workerWin && !workerWin.isDestroyed()) { workerWin.destroy(); workerWin = null; } globalShortcut.unregisterAll(); if (helper) helper.kill(); });
 app.on('window-all-closed', () => { if (quitting) app.quit(); });

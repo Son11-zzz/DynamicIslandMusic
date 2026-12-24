@@ -6,7 +6,7 @@
 
   const demo = new URLSearchParams(location.search).has('demo');
   const api = window.musicApi || {
-    onMedia: () => {}, onSettings: () => {}, onLyrics: () => {}, like: () => {}, openSettings: () => {}, setVisible: () => {}, islandState: () => {}, islandDragStart: () => {}, islandDragEnd: () => {}, islandDragPing: () => {}, onCollapse: () => {}, control: c => console.log('control', c), setIgnore: () => {}
+    onMedia: () => {}, onSettings: () => {}, onBgPos: () => {}, onLyrics: () => {}, like: () => {}, openSettings: () => {}, setVisible: () => {}, islandState: () => {}, islandDragStart: () => {}, islandDragEnd: () => {}, islandDragPing: () => {}, onCollapse: () => {}, control: c => console.log('control', c), setIgnore: () => {}
   };
   const bLike = $('bLike'), bShuffle = $('bShuffle'), bRepeat = $('bRepeat'), volume = $('volume'), volHit = $('volHit'), volFill = $('volFill');
   const lyricEl = $('lyric'), lyricText = $('lyricText');
@@ -67,6 +67,12 @@
     showLyrics = s.lyrics !== false;
     setBg(s.bg);
     island.classList.toggle('hasbg', !!s.bg);
+    const bgMode = s.bgMode || (s.bgOriginal ? 'original' : 'default');
+    island.classList.toggle('bg-original', bgMode === 'original');
+    island.classList.toggle('bg-song', bgMode === 'song');
+    const pos = s.bgPos || { x: 50, y: 50 };
+    document.documentElement.style.setProperty('--bg-x', (pos.x ?? 50) + '%');
+    document.documentElement.style.setProperty('--bg-y', (pos.y ?? 50) + '%');
     document.body.classList.remove('theme-dark', 'theme-light', 'theme-accent');
     document.body.classList.add('theme-' + (s.theme || 'dark'));
     document.body.classList.toggle('anchor-left', s.anchorX === 'left');
@@ -74,6 +80,11 @@
     document.body.classList.toggle('anchor-bottom', s.anchorY === 'bottom');
     document.documentElement.style.setProperty('--S', s.scale || 1);
     refresh();
+  });
+  api.onBgPos(p => {
+    if (!p) return;
+    document.documentElement.style.setProperty('--bg-x', (p.x ?? 50) + '%');
+    document.documentElement.style.setProperty('--bg-y', (p.y ?? 50) + '%');
   });
   api.onMedia(onMedia);
   api.onLyrics(l => { lyr = l || { key: '', synced: [] }; lyrIdx = -2; });
@@ -205,11 +216,16 @@
   // ---------- picture / video background ----------
   const bgImg = $('bgImg'), bgVid = $('bgVid');
   let bgName = null, bgIsVideo = false;
+  function bgUrl(id) {
+    if (!id) return '';
+    if (id.startsWith('user:')) return 'xsbg://user/' + encodeURIComponent(id.slice(5));
+    return 'assets/backgrounds/' + encodeURIComponent(id);
+  }
   function setBg(name) {
     name = name || '';
     if (name === bgName) return;
     bgName = name; bgIsVideo = /\.(webm|mp4)$/i.test(name);
-    const url = name ? 'assets/backgrounds/' + encodeURIComponent(name) : '';
+    const url = bgUrl(name);
     bgImg.style.backgroundImage = name && !bgIsVideo ? `url("${url}")` : 'none';
     if (bgIsVideo) { bgVid.src = url; bgVid.hidden = false; } else { bgVid.pause(); bgVid.removeAttribute('src'); bgVid.load(); bgVid.hidden = true; }
     syncBgVideo();

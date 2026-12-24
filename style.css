@@ -38,6 +38,7 @@ body.demo { background: #2b2d33; }
 #island::before {
   content: ''; position: absolute; pointer-events: none; z-index: 3;
   inset: 0; border-radius: inherit;
+  transition: opacity .35s var(--smooth);
   background:
     radial-gradient(120% 60% at 50% 0%, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.04) 48%, transparent 72%),
     radial-gradient(90% 40% at 50% 100%, rgba(255, 255, 255, 0.10) 0%, transparent 65%),
@@ -73,13 +74,13 @@ body.anchor-right.anchor-bottom #island { transform-origin: 100% 100%; }
 #island[data-state=compact] #glow { opacity: .14; }
 
 /* ---- picture background (chosen in Settings, files in assets/backgrounds) ---- */
-#bgImg { inset: 0; pointer-events: none; background-size: cover; background-position: center; opacity: 0; transition: opacity .5s var(--smooth); }
-#bgVid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+#bgImg { inset: 0; pointer-events: none; background-size: cover; background-position: var(--bg-x, 50%) var(--bg-y, 50%); opacity: 0; transition: opacity .5s var(--smooth); }
+#bgVid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--bg-x, 50%) var(--bg-y, 50%); pointer-events: none; }
 #bgVid[hidden] { display: none; }
 #island.hasbg #bgImg { opacity: .9; }
 #island.hasbg #bg { mix-blend-mode: soft-light; }
 /* keep text readable on top of a picture */
-#island.hasbg #bgImg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.14), rgba(0,0,0,.40)); }
+#island.hasbg #bgImg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.14), rgba(0,0,0,.40)); transition: opacity .35s var(--smooth); }
 /* expanded: darker band behind the buttons/progress so controls stay crisp, picture still shows through */
 #island.hasbg[data-state=expanded] #bgImg::after { background: linear-gradient(180deg, rgba(0,0,0,.18) 0%, rgba(0,0,0,.34) 38%, rgba(0,0,0,.62) 100%); }
 body.theme-light #island.hasbg #bgImg::after, body.theme-light #island.hasbg[data-state=expanded] #bgImg::after { background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.55)); }
@@ -107,7 +108,7 @@ body.theme-light #bg i { mix-blend-mode: multiply; }
 /* ---- artwork ---- */
 #art {
   overflow: hidden; background: linear-gradient(135deg, rgba(80, 88, 104, 0.72), rgba(24, 26, 34, 0.82));
-  left: 6px; top: 5px; width: 24px; height: 24px; border-radius: 8px;
+  left: 6px; top: 4px; width: 24px; height: 24px; border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.26);
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.42);
   transition: left .6s var(--spring), top .6s var(--spring), width .6s var(--spring), height .6s var(--spring),
@@ -118,7 +119,7 @@ body.theme-light #bg i { mix-blend-mode: multiply; }
 #art.has #artImg { display: block; }
 #art.has #artPh { display: none; }
 #artPh { padding: 20%; }
-#island[data-state=peek] #art { left: 12px; top: 12px; width: 44px; height: 44px; border-radius: 12px; }
+#island[data-state=peek] #art { left: 12px; top: 11px; width: 44px; height: 44px; border-radius: 12px; }
 #island[data-state=expanded] #art { left: 20px; top: 20px; width: 66px; height: 66px; border-radius: 16px; }
 #island[data-state=expanded].paused #art { transform: scale(.9); }
 
@@ -137,7 +138,7 @@ body.theme-light #bg i { mix-blend-mode: multiply; }
 /* ---- equalizer / waveform ---- */
 #eq {
   display: flex; align-items: center; gap: 2.5px; height: 16px;
-  right: 15px; top: 9px; transition: right .6s var(--spring), top .6s var(--spring), opacity .3s;
+  right: 15px; top: 8px; transition: right .6s var(--spring), top .6s var(--spring), opacity .3s;
 }
 #eq i {
   display: block; width: 3px; height: 100%; border-radius: 2px; background: var(--accent);
@@ -155,7 +156,7 @@ body.theme-light #bg i { mix-blend-mode: multiply; }
 #island.paused #eq i:nth-child(3) { transform: scaleY(.32); }
 #island.paused #eq i:nth-child(4) { transform: scaleY(.40); }
 #island.paused #eq i:nth-child(5) { transform: scaleY(.24); }
-#island[data-state=peek] #eq { right: 20px; top: 26px; }
+#island[data-state=peek] #eq { right: 20px; top: 25px; }
 #island[data-state=expanded] #eq { right: 26px; top: 28px; height: 22px; }
 
 /* ---- title / artist ---- */
@@ -201,6 +202,7 @@ body.theme-light #bg i { mix-blend-mode: multiply; }
 }
 #controls button svg { width: 24px; height: 24px; }
 #full #bPlay {
+  box-sizing: border-box; /* 'all: unset' drops it, the border would grow the button to 40px */
   background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,.06));
   border: 1px solid rgba(255,255,255,.20);
   box-shadow: inset 0 1px 1px rgba(255,255,255,.38), 0 3px 7px rgba(0,0,0,.32);
@@ -315,3 +317,37 @@ body.theme-accent #island {
 }
 body.theme-accent #badge { background: rgba(14,16,22,.48); border-color: rgba(255,255,255,.28); }
 body.theme-accent #lyric { color: #fff; }
+
+/* original background colour: strip tint, scrim, aurora, glow and glass overlays */
+#island.hasbg.bg-original #bgImg { opacity: 1; }
+html body #island.hasbg.bg-original[data-state] #bgImg::after { opacity: 0; background: none; }
+body #island.hasbg.bg-original[data-state] #bg { opacity: 0; }
+#island.hasbg.bg-original #bg i { animation-play-state: paused; }
+#island.hasbg.bg-original[data-state] #glow { opacity: 0; }
+body #island.hasbg.bg-original::before { opacity: 0; }
+
+/* song-tinted background: wash the picture/video with the song's artwork palette */
+#island.hasbg.bg-song #bgImg { opacity: 1; }
+#island.hasbg.bg-song #bg { mix-blend-mode: color; }
+body #island.hasbg.bg-song[data-state=expanded] #bg { opacity: .72; }
+body #island.hasbg.bg-song[data-state=peek] #bg { opacity: .52; }
+body #island.hasbg.bg-song[data-state=compact] #bg, body #island.hasbg.bg-song[data-state=idle] #bg { opacity: .38; }
+#island.hasbg.bg-song[data-state=expanded] #glow { opacity: .42; }
+#island.hasbg.bg-song[data-state=peek] #glow { opacity: .32; }
+#island.hasbg.bg-song[data-state=compact] #glow { opacity: .24; }
+html body #island.hasbg.bg-song[data-state] #bgImg::after {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--accent) 44%, transparent) 0%,
+    color-mix(in srgb, var(--c1) 42%, rgba(0, 0, 0, .28)) 100%);
+}
+html body #island.hasbg.bg-song[data-state=expanded] #bgImg::after {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--accent) 42%, transparent) 0%,
+    color-mix(in srgb, var(--c1) 40%, rgba(0, 0, 0, .26)) 42%,
+    color-mix(in srgb, var(--c2) 48%, rgba(0, 0, 0, .52)) 100%);
+}
+html body.theme-light #island.hasbg.bg-song[data-state] #bgImg::after {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--accent) 36%, rgba(255, 255, 255, .24)) 0%,
+    color-mix(in srgb, var(--c2) 42%, rgba(255, 255, 255, .44)) 100%);
+}
