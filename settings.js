@@ -248,7 +248,7 @@
   bgDrop.addEventListener('drop', async e => {
     e.preventDefault(); dragDepth = 0; bgDrop.classList.remove('drag');
     const files = e.dataTransfer && e.dataTransfer.files;
-    if (files && files.length) handleImportResult(await api.addBgFiles(files));
+    if (files && files.length) handleImportResult(await api.addBgFiles(Array.from(files)));   // a FileList arrives empty through contextBridge
   });
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', e => e.preventDefault());
